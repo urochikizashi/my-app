@@ -527,6 +527,9 @@
     }
     #creative-panel { margin-top: 10px; padding-top: 8px; border-top: 1px solid #666; }
     #creative-panel h3 { margin: 0 0 6px; font-size: 14px; }
+    #creative-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+    #creative-tabs button { padding: 3px 8px; font-size: 12px; cursor: pointer; border-radius: 6px; border: 1px solid #888; background: #333; color: #fff; }
+    #creative-list button[hidden] { display: none; }
     #creative-list { display: flex; flex-wrap: wrap; gap: 3px; max-height: 150px; overflow-y: auto; }
     #creative-list button {
       width: 34px; height: 34px; font-size: 18px; padding: 0; cursor: pointer;
@@ -12673,6 +12676,7 @@
     function wearItem(index, amount = 1) {
       const item = inventory[index];
       if (!item || !maxUses(item.id)) return;
+      if (IS_CREATIVE) return; // クリエイティブ: 道具はこわれない
       // 耐久力: レベルが高いほど、へらないことが多い
       const unbreaking = enchLevel(item, 'unbreaking');
       if (unbreaking && Math.random() < unbreaking / (unbreaking + 1)) return;
@@ -13698,20 +13702,49 @@
     creativePanel.id = 'creative-panel';
     creativePanel.hidden = true;
     if (IS_CREATIVE) {
-      creativePanel.innerHTML = '<h3>🎨 クリエイティブ: ブロックをクリックで持ち物に入れる（使ってもへらない）</h3><div id="creative-list"></div>';
+      creativePanel.innerHTML = '<h3>🎨 クリエイティブ: すべてのアイテムを、クリックで持ち物に入れる（使ってもへらない・道具もこわれない）</h3><div id="creative-tabs"></div><div id="creative-list"></div>';
       const list = creativePanel.querySelector('#creative-list');
-      Object.entries(ITEMS).filter(([, d]) => d.kind === 'block').forEach(([id, d]) => {
+      const tabs = creativePanel.querySelector('#creative-tabs');
+      const creativeCategory = def => {
+        const k = def.kind;
+        if (k === 'block') return 'block';
+        if (k === 'sword' || k === 'bow' || def.trident) return 'weapon';
+        if (k === 'armor') return 'armor';
+        if (k === 'food' || k === 'potion' || k === 'seeds') return 'food';
+        if (k === 'pickaxe' || k === 'hoe' || k === 'bucket' || k === 'shield' || k === 'wings' || k === 'wand' || k === 'igniter' || k === 'bag' || k === 'tmap') return 'tool';
+        return 'other';
+      };
+      const CREATIVE_TABS = [['all', 'ぜんぶ'], ['block', '🧱 ブロック'], ['tool', '⛏️ 道具'], ['weapon', '⚔️ 武器'], ['armor', '🛡️ 防具'], ['food', '🍖 食べ物'], ['other', '✨ ざいりょう']];
+      let creativeTab = 'all';
+      const creativeButtons = [];
+      Object.entries(ITEMS).forEach(([id, d]) => {
         const b = document.createElement('button');
         b.textContent = d.emoji;
         b.title = d.name;
         b.style.background = d.color || '#555';
+        b.dataset.cat = creativeCategory(d);
         b.addEventListener('click', () => {
           if (countItem(id) > 0) return showToast(`${d.name} はもう持っている`);
-          if (!addItem(id, 1)) showToast('🎒 持ち物がいっぱい。いらないものを捨てよう');
+          // こわれる道具は 1 つ。つみ重ねられるもの(矢など)は 1 スタックぶん。ブロックは使い放題なので 1 つ
+          const amount = d.kind === 'block' || maxUses(id) ? 1 : Math.min(maxStack(id), 16);
+          if (!addItem(id, amount)) showToast('🎒 持ち物がいっぱい。いらないものを捨てよう');
           else renderInventory();
         });
         list.appendChild(b);
+        creativeButtons.push(b);
       });
+      CREATIVE_TABS.forEach(([key, label]) => {
+        const t = document.createElement('button');
+        t.textContent = label;
+        t.className = 'creative-tab';
+        t.addEventListener('click', () => {
+          creativeTab = key;
+          creativeButtons.forEach(b => { b.hidden = key !== 'all' && b.dataset.cat !== key; });
+          tabs.querySelectorAll('.creative-tab').forEach(x => { x.style.outline = x === t ? '2px solid #fff' : 'none'; });
+        });
+        tabs.appendChild(t);
+      });
+      tabs.firstChild.click();
       inventoryScreen.querySelector('.inv-window').appendChild(creativePanel);
     }
 
