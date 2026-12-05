@@ -2614,6 +2614,21 @@
       speckle(ctx, '#d8d0e0', ['#f4eef8', '#b0a4c0'], 40);
     });
 
+    // 砂漠の神殿のワナ: 床のワナはふつうの砂の床とほとんど同じ色（よく見るとちょっとだけ ちがう）
+    textures.trapFloor = createPixelTexture(ctx => {
+      speckle(ctx, '#d6c98a', ['#e4d89c', '#c4b678'], 40);
+      ctx.fillStyle = '#c0b274';
+      ctx.fillRect(0, 7, 16, 1);
+      ctx.fillRect(7, 0, 1, 16);
+    });
+    textures.arrowTrap = createPixelTexture(ctx => {
+      speckle(ctx, '#7a6a48', ['#8a7a58', '#6a5a3a'], 40);
+      ctx.fillStyle = '#1a1208';
+      ctx.fillRect(5, 5, 6, 6);
+      ctx.fillStyle = '#3a2a10';
+      ctx.fillRect(7, 7, 2, 2);
+    });
+
     /* --- Block Definitions & Texture Atlas --- */
     // 地形はチャンク（16×16列）ごとに「見えている面」だけをまとめて描く。
     // そのために全ブロックの絵を1枚の画像（アトラス）に並べ、面ごとにどの絵を使うかを決める
@@ -2633,7 +2648,7 @@
       'gravel', 'seagrass', 'kelp', 'coralPink', 'coralOrange', 'coralPurple',
       'prismarine', 'prismarineBricks', 'darkPrismarine', 'seaLantern',
       'dripstone', 'amethyst', 'amethystBlock',
-      'abyssStone', 'glowShroom', 'abyssRift', 'mushStem'
+      'abyssStone', 'glowShroom', 'abyssRift', 'mushStem', 'trapFloor', 'arrowTrap'
     ];
     const ATLAS_COLS = 8;
     const ATLAS_ROWS = Math.ceil(ATLAS_TILES.length / ATLAS_COLS);
@@ -2769,6 +2784,8 @@
       94: { name: '深淵の石', tiles: same('abyssStone'), tier: 1, drop: 'abyss_stone', map: '#2a2438' },
       95: { name: '光るキノコ', tiles: same('glowShroom'), tier: 0, drop: 'glow_mushroom', light: true, map: '#3ad8c8' },
       96: { name: '深淵の裂け目', tiles: same('abyssRift'), tier: 99, light: true, blastProof: true, abyssRift: true, map: '#7a2ad8' },
+      98: { name: 'あやしい砂の床', tiles: same('trapFloor'), tier: 0, drop: 'sand', trapFloor: true, map: '#d6c98a' },
+      99: { name: '矢のワナ', tiles: same('arrowTrap'), tier: 1, drop: 'stone', arrowTrap: true, map: '#7a6a48' },
       97: { name: 'キノコの柄', tiles: same('mushStem'), tier: 0, drop: 'mushroom_stem', map: '#d8d0e0' },
       63: { name: '異世界のゲート', tiles: same('portal'), tier: 99, seeThrough: true, solid: false, light: true, portal: true, render: 'glass', map: '#9a4aff' }
     };
@@ -2840,6 +2857,8 @@
     const GLOW_MUSHROOM = 95;
     const ABYSS_RIFT = 96;   // 深淵への入口・出口（上に立つと行き来できる）
     const MUSH_STEM = 97;
+    const TRAP_FLOOR = 98;  // 踏むとくずれる床（下は落とし穴）
+    const ARROW_TRAP = 99;  // 近づくと矢を撃つ壁
     const STONE_BRICKS = 23;
     const CHEST = 24; // ダンジョンの宝箱
     const COBWEB = 25;
@@ -3661,6 +3680,7 @@
       plains: { name: '草原', emoji: '🌿' },
       forest: { name: '森', emoji: '🌲' },
       desert: { name: '砂漠', emoji: '🏜️' },
+      jungle: { name: 'ジャングル', emoji: '🌴' },
       snow: { name: '雪原', emoji: '❄️' },
       mountain: { name: '山', emoji: '⛰️' },
       // 外の海（まん中の陸地のまわりにだけある）
@@ -3682,7 +3702,21 @@
 
     const nearStart = (x, z) => Math.hypot(x, z) < 14; // スタート地点のまわりは草原
 
+    // ジャングル: 森のなかでも、とくにしめり気が強い所（森の木の生え方などは今までどおり。
+    // 生成が終わったあとの「表示と敵」だけで ジャングル になる。中身は generateJungle が足す）
+    let jungleActive = false;
+    const isJungleSpot = (x, z) => {
+      if (Math.hypot(x, z) < 40) return false;
+      const b = biomeValues(x, z);
+      return b.moisture > 0.62 && b.temperature > -0.45 && b.temperature < 0.5 && b.mountain <= 0.25;
+    };
+
     function biomeAt(x, z) {
+      const base = baseBiomeAt(x, z);
+      return jungleActive && base === 'forest' && isJungleSpot(x, z) ? 'jungle' : base;
+    }
+
+    function baseBiomeAt(x, z) {
       if (nearStart(x, z)) return 'plains';
       if (outerDistance(x, z) > 0 && oceanFactor(x, z) > 0) {
         const y = surfaceHeight(x, z);
@@ -3878,6 +3912,7 @@
       generateOuterLands();
       generateCaverns(); // 大洞窟と渓谷は、さらにそのあと（別の乱数）
       generateAbyssRifts(); // 深淵への入口は、ほんとうにいちばん最後（別の乱数）
+      generateJungleAndTemples(); // ジャングルと砂漠の神殿（別の乱数。ここまでの生成は baseBiomeAt で見る）
     }
 
     // 深いところに溶岩の池を作る（まわりの石をくりぬいて、そこに溶岩をためる）
@@ -4074,6 +4109,7 @@
                      ['iron', 0.5, 1, 4], ['magma_cream', 0.25, 1, 1]],
       village: [['treasure_map', 0.25, 1, 1], ['bread', 0.8, 2, 5], ['emerald', 0.7, 1, 4], ['iron', 0.6, 2, 5], ['apple', 0.5, 1, 3], ['iron_pickaxe', 0.2, 1, 1],
                 ['iron_sword', 0.2, 1, 1], ['shield', 0.15, 1, 1], ['coal', 0.5, 2, 6]],
+      temple: [['diamond', 1, 2, 4], ['emerald', 0.9, 3, 7], ['gold', 0.9, 6, 12], ['golden_apple', 0.7, 1, 3], ['enchanted_book', 0.3, 1, 1], ['treasure_map', 0.5, 1, 1], ['iron', 0.8, 4, 9]],
       altar: [['diamond', 0.6, 1, 3], ['golden_apple', 0.5, 1, 2], ['ender_pearl', 0.5, 1, 3], ['star_shard', 0.4, 1, 2],
               ['iron', 0.7, 2, 6], ['bread', 0.6, 2, 4], ['obsidian', 0.4, 2, 5]],
       // 海の沈没船
@@ -4372,6 +4408,7 @@
       village: { name: '村', emoji: '🏘️' },
       altar: { name: '天空の祭壇', emoji: '🧿' },
       abyss_rift: { name: '深淵の裂け目', emoji: '🕳️' },
+      desert_temple: { name: '砂漠の神殿', emoji: '🕌' },
       // 天空の島
       sky_tower: { name: '天空の塔', emoji: '🗼' },
       sky_castle: { name: '天空の城', emoji: '🏰' },
@@ -5165,6 +5202,207 @@
         const y = worldRandInt(deep ? -38 : Math.max(BEDROCK_Y + 2, top - 24), top);
         if (getBlock(x, y, z) === STONE) forceBlock(x, y, z, EMERALD_ORE);
       }
+    }
+
+    /* --- ジャングルと砂漠の神殿 (生成のいちばん最後。別の乱数なので、ほかの場所はずれない) --- */
+    // ジャングル: 森のなかでも しめり気が強い所。背の高い大きな木と、こい草。敵はクモが多く出る（BIOME_VARIANTS）。
+    // 砂漠の神殿: 砂漠の平らな所に建つ石の神殿。入口から奥の宝の部屋へ行く通路にワナがある。
+    //  - あやしい砂の床（TRAP_FLOOR）: 乗ると 0.5 秒後にくずれて、下の落とし穴（サボテンつき）へ落ちる。
+    //    通路の 1 列に 2 マスがワナで、1 マスだけ安全（毎回ちがう）
+    //  - 矢のワナ（ARROW_TRAP）: かべの穴。近くで見られていると 2 秒ごとに矢を撃つ（updateTraps）
+    const arrowTraps = []; // { x, y, z, timer }
+    const pendingTrapFloors = new Map(); // "x,y,z" -> くずれるまでの秒数
+
+    function generateJungle() {
+      const R = (() => { let a = (worldSeed * 7919 + 13) | 0; return () => { a = (a * 1664525 + 1013904223) | 0; return ((a >>> 0) % 100000) / 100000; }; })();
+      let trees = 0;
+      for (let x = -CORE_HALF + 3; x <= CORE_HALF - 3; x++) {
+        for (let z = -CORE_HALF + 3; z <= CORE_HALF - 3; z++) {
+          if (baseBiomeAt(x, z) !== 'forest' || !isJungleSpot(x, z)) continue;
+          const gy = surfaceHeight(x, z);
+          if (gy <= WATER_LEVEL + 1 || getBlock(x, gy, z) !== GRASS || getBlock(x, gy + 1, z) !== 0) continue;
+          const r = R();
+          if (r < 0.03) {
+            // 大きな木: 太い幹（2×2 のこともある）と、広い葉の冠
+            const height = 9 + Math.floor(R() * 7);
+            const wide = R() < 0.25;
+            for (let h = 1; h <= height; h++) {
+              for (const [ox, oz] of wide ? [[0, 0], [1, 0], [0, 1], [1, 1]] : [[0, 0]]) {
+                if (getBlock(x + ox, gy + h, z + oz) === 0) forceBlock(x + ox, gy + h, z + oz, WOOD);
+              }
+            }
+            const cr = wide ? 5 : 4;
+            for (let dy = -1; dy <= 2; dy++) {
+              const rr = dy === 2 ? cr - 2 : dy === 1 ? cr - 1 : cr;
+              for (let dx = -rr; dx <= rr + (wide ? 1 : 0); dx++) {
+                for (let dz = -rr; dz <= rr + (wide ? 1 : 0); dz++) {
+                  if (dx * dx + dz * dz > rr * rr + 2) continue;
+                  if (getBlock(x + dx, gy + height + dy, z + dz) === 0) forceBlock(x + dx, gy + height + dy, z + dz, LEAVES);
+                }
+              }
+            }
+            trees++;
+          } else if (r < 0.28) {
+            forceBlock(x, gy + 1, z, TALL_GRASS);
+          }
+        }
+      }
+      return trees;
+    }
+
+    function buildDesertTemple(site) {
+      const { x: cx, y: fy, z: cz } = site;
+      const h = 7;
+      prepareSite(cx, cz, h + 1, fy, 11, SAND);
+      for (let dx = -h; dx <= h; dx++) {
+        for (let dz = -h; dz <= h; dz++) {
+          const edge = Math.abs(dx) === h || Math.abs(dz) === h;
+          forceBlock(cx + dx, fy, cz + dz, STONE_BRICKS);
+          for (let dy = 1; dy <= 5; dy++) forceBlock(cx + dx, fy + dy, cz + dz, edge ? ANCIENT_BRICKS : 0);
+          // 屋根は 4 だんの階段ピラミッド
+          const m = Math.max(Math.abs(dx), Math.abs(dz));
+          for (let layer = 0; layer < 4; layer++) {
+            if (m <= h - layer * 2) forceBlock(cx + dx, fy + 6 + layer, cz + dz, ANCIENT_BRICKS);
+          }
+        }
+      }
+      // 入口（南がわ）
+      for (let dy = 1; dy <= 3; dy++) forceBlock(cx, fy + dy, cz + h, 0);
+      forceTorch(cx - 2, fy + 2, cz + h + 1);
+      forceTorch(cx + 2, fy + 2, cz + h + 1);
+      // 宝の部屋（まん中。入口は南がわ）
+      for (let dx = -3; dx <= 3; dx++) {
+        for (let dz = -3; dz <= 3; dz++) {
+          if (Math.max(Math.abs(dx), Math.abs(dz)) !== 3) continue;
+          for (let dy = 1; dy <= 3; dy++) forceBlock(cx + dx, fy + dy, cz + dz, ANCIENT_BRICKS);
+        }
+      }
+      for (let dy = 1; dy <= 2; dy++) forceBlock(cx, fy + dy, cz + 3, 0);
+      placeLootChest(cx, fy + 1, cz - 1, LOOT.temple);
+      for (const [tx, tz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) forceTorch(cx + tx, fy + 1, cz + tz);
+      // 部屋のなかにも 1 列だけ ワナの床（入口から宝箱までの 1 列）
+      const traps = [];
+      const trapAt = (dx, dz) => {
+        traps.push({ x: cx + dx, z: cz + dz });
+        forceBlock(cx + dx, fy, cz + dz, TRAP_FLOOR);
+        for (let dy = 1; dy <= 4; dy++) forceBlock(cx + dx, fy - dy, cz + dz, 0);
+        forceBlock(cx + dx, fy - 5, cz + dz, CACTUS);
+      };
+      // 入口から宝の部屋までの通路（dz = 4〜6 の 3 マス × 3 列）: 各行で 1 マスだけ安全
+      for (let dz = 4; dz <= 6; dz++) {
+        const safe = worldRandInt(-1, 1);
+        for (let dx = -1; dx <= 1; dx++) if (dx !== safe) trapAt(dx, dz);
+      }
+      // 宝の部屋のなか（dz = 0〜2）も 1 マスだけ安全の行を 2 つ
+      for (let dz = 1; dz <= 2; dz++) {
+        const safe = worldRandInt(-1, 1);
+        for (let dx = -1; dx <= 1; dx++) if (dx !== safe) trapAt(dx, dz);
+      }
+      // 矢のワナ（通路のよこの壁。かべの内がわに穴）
+      const shooters = [[-h + 1, 5], [h - 1, 5], [-h + 1, 2], [h - 1, 2]];
+      shooters.forEach(([dx, dz]) => {
+        const wx = cx + (dx < 0 ? -h : h);
+        forceBlock(wx, fy + 2, cz + dz, ARROW_TRAP);
+        arrowTraps.push({ x: wx, y: fy + 2, z: cz + dz, timer: 1 + Math.random() });
+      });
+      site.traps = traps;
+      site.boxes.push({ x0: cx - h, x1: cx + h, y0: fy - 5, y1: fy + 9, z0: cz - h, z1: cz + h });
+    }
+
+    // 神殿の場所: 砂漠のなかで、でこぼこが 4 マスいない（prepareSite でならすので、ピラミッドよりゆるく）
+    function roughlyFlat(cx, cz, half) {
+      const base = surfaceHeight(cx, cz);
+      if (base <= WATER_LEVEL + 1) return false;
+      for (let dx = -half; dx <= half; dx += 3) {
+        for (let dz = -half; dz <= half; dz += 3) {
+          if (Math.abs(surfaceHeight(cx + dx, cz + dz) - base) > 4 || baseBiomeAt(cx + dx, cz + dz) !== 'desert') return false;
+        }
+      }
+      return true;
+    }
+
+    function generateDesertTemples() {
+      const want = Math.max(1, scaled(1));
+      let placed = 0;
+      for (let attempt = 0; attempt < scaled(900) && placed < want; attempt++) {
+        const cx = worldRandInt(-HALF_SIZE + 14, HALF_SIZE - 14);
+        const cz = worldRandInt(-HALF_SIZE + 14, HALF_SIZE - 14);
+        if (Math.hypot(cx, cz) < 30 || baseBiomeAt(cx, cz) !== 'desert') continue;
+        if (!roughlyFlat(cx, cz, 9)) continue;
+        if (structuresPlaced.some(st => Math.hypot(cx - st.x, cz - st.z) < 18)) continue;
+        if (undergroundSites.some(st => ['giant_tree', 'village', 'desert_temple'].includes(st.kind) && Math.hypot(cx - st.x, cz - st.z) < st.half + 14)) continue; // 地下の建物は、深いので気にしない
+        if (villages.some(v => Math.hypot(cx - v.x, cz - v.z) < VILLAGE_RADIUS + 14)) continue;
+        const site = { kind: 'desert_temple', x: cx, y: surfaceHeight(cx, cz), z: cz, half: 9, boxes: [] };
+        buildDesertTemple(site);
+        undergroundSites.push(site);
+        placed++;
+      }
+      return placed;
+    }
+
+    function generateJungleAndTemples() {
+      const savedRng = worldRngState;
+      worldRngState = (worldSeed * 22695477 + 1013) | 0;
+      const savedHalf = HALF_SIZE;
+      HALF_SIZE = CORE_HALF;
+      generateJungle();
+      generateDesertTemples();
+      HALF_SIZE = savedHalf;
+      worldRngState = savedRng;
+      jungleActive = true;
+    }
+
+    // ワナ: 床がくずれる・矢のワナが矢を撃つ（表の世界だけ）
+    function updateTraps(delta) {
+      if (currentDim !== OVERWORLD) return;
+      const px = camera.position.x;
+      const pz = camera.position.z;
+      const feetY = camera.position.y - player.eye;
+      // 床
+      const under = [Math.round(px), Math.round(feetY - 0.6), Math.round(pz)];
+      if (player.onGround && getBlock(...under) === TRAP_FLOOR) {
+        const key = blockKey(...under);
+        if (!pendingTrapFloors.has(key)) {
+          pendingTrapFloors.set(key, 0.5);
+          showToast('⚠️ カチッ…！ 床がくずれる！ にげて！');
+          playSound('jump');
+        }
+      }
+      pendingTrapFloors.forEach((t, key) => {
+        t -= delta;
+        if (t > 0) return pendingTrapFloors.set(key, t);
+        pendingTrapFloors.delete(key);
+        const [x, y, z] = key.split(',').map(Number);
+        if (getBlock(x, y, z) !== TRAP_FLOOR) return;
+        replaceBlock(x, y, z, 0);
+        spawnParticles(new THREE.Vector3(x, y, z), 0xd6c98a, 20, 4);
+        playSound('jump');
+      });
+      // 矢
+      arrowTraps.forEach(tr => {
+        if (getBlock(tr.x, tr.y, tr.z) !== ARROW_TRAP) return;
+        const d = Math.hypot(tr.x - px, tr.z - pz);
+        if (d > 11) return;
+        tr.timer -= delta;
+        if (tr.timer > 0) return;
+        const from = new THREE.Vector3(tr.x, tr.y, tr.z);
+        // かべの内がわへ少しずらす（部屋の中心の方へ）
+        from.x += Math.sign(px - tr.x) * 0.7;
+        const target = new THREE.Vector3(px, feetY + 1.0, pz);
+        if (!hasLineOfSight(from, target)) { tr.timer = 0.5; return; }
+        tr.timer = 2.2;
+        const dir = target.clone().sub(from);
+        const dist = dir.length();
+        const speed = 16;
+        const vel = dir.normalize().multiplyScalar(speed);
+        vel.y += 0.5 * ARROW_GRAVITY * (dist / speed);
+        const mesh = new THREE.Mesh(arrowGeo, arrowMat);
+        mesh.position.copy(from);
+        mesh.lookAt(from.clone().add(vel));
+        scene.add(mesh);
+        arrows.push({ mesh, vel, life: 3, damage: 3, slow: false });
+        playSound('bow');
+      });
     }
 
     /* --- Sky Altar (天空の祭壇) --- */
@@ -7212,7 +7450,7 @@
     const SURFACE_MOBS = [['zombie', 30], ['creeper', 20], ['spider', 35], ['skeleton', 15], ['witch', 8]];
     const UNDERGROUND_MOBS = [['zombie', 20], ['creeper', 15], ['spider', 25], ['skeleton', 20], ['slime', 20], ['witch', 10]];
     // 地形によって入れかわる敵（砂漠のゾンビはハスク、雪原のスケルトンはストレイ）
-    const BIOME_VARIANTS = { desert: { zombie: 'husk' }, snow: { skeleton: 'stray' } };
+    const BIOME_VARIANTS = { desert: { zombie: 'husk' }, snow: { skeleton: 'stray' }, jungle: { zombie: 'spider', skeleton: 'spider' } };
     // 異世界には、異世界だけの敵が出る
     const SKY_MOBS = [['enderman', 1]];
     const ABYSS_MOBS = [['lurker', 1]];
@@ -8792,6 +9030,7 @@
 
     function updateMobs(delta) {
       updateTreasure(delta);
+      updateTraps(delta);
       updateSpawning(delta);
       updateSpawners(delta);
 
@@ -16638,7 +16877,7 @@
         caverns,
         ravines,
         isWaterAt,
-        spawnSurfaceMob, makeElite, maybeElite, onEliteDefeated, readTreasureMap, updateTreasure, getTreasure: () => treasure, travelToAbyss, travelHomeFromAbyss, inAbyss, ABYSS_RIFT, keys, raid, startRaid, updateRaid, endRaid, villages, villageState,
+        spawnSurfaceMob, makeElite, maybeElite, onEliteDefeated, readTreasureMap, updateTreasure, arrowTraps, pendingTrapFloors, updateTraps, TRAP_FLOOR, ARROW_TRAP, generateJungle, jungleOn: () => jungleActive, getTreasure: () => treasure, travelToAbyss, travelHomeFromAbyss, inAbyss, ABYSS_RIFT, keys, raid, startRaid, updateRaid, endRaid, villages, villageState,
         spawnUndergroundMob,
         spawnMob(type, x, y, z, size = 1) {
           const mob = createMob(type, x, y, z, size);
@@ -16662,7 +16901,7 @@
         updateSpawning,
         damagePlayer,
         desiredMobCount,
-        spawnSurfaceMob, makeElite, maybeElite, onEliteDefeated, readTreasureMap, updateTreasure, getTreasure: () => treasure, travelToAbyss, travelHomeFromAbyss, inAbyss, ABYSS_RIFT, keys, raid, startRaid, updateRaid, endRaid, villages, villageState,
+        spawnSurfaceMob, makeElite, maybeElite, onEliteDefeated, readTreasureMap, updateTreasure, arrowTraps, pendingTrapFloors, updateTraps, TRAP_FLOOR, ARROW_TRAP, generateJungle, jungleOn: () => jungleActive, getTreasure: () => treasure, travelToAbyss, travelHomeFromAbyss, inAbyss, ABYSS_RIFT, keys, raid, startRaid, updateRaid, endRaid, villages, villageState,
         ACHIEVEMENTS,
         checkAchievements,
         openCodex,
