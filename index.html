@@ -141,6 +141,18 @@
       font-size: 15px;
       text-shadow: 0 0 3px #000;
     }
+    #glide-hud {
+      position: absolute;
+      bottom: 130px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      font-size: 16px;
+      color: #fff;
+      text-shadow: 0 0 4px #000;
+      pointer-events: none;
+    }
+    #glide-hud[hidden] { display: none; }
     /* 水の中にいるときに画面を青くする */
     #water-overlay {
       position: absolute;
@@ -513,6 +525,14 @@
       border: 2px solid #888;
       border-radius: 10px;
     }
+    #creative-panel { margin-top: 10px; padding-top: 8px; border-top: 1px solid #666; }
+    #creative-panel h3 { margin: 0 0 6px; font-size: 14px; }
+    #creative-list { display: flex; flex-wrap: wrap; gap: 3px; max-height: 150px; overflow-y: auto; }
+    #creative-list button {
+      width: 34px; height: 34px; font-size: 18px; padding: 0; cursor: pointer;
+      border: 2px solid #222; border-radius: 4px; color: #fff; text-shadow: 0 0 2px #000;
+    }
+    #creative-list button:hover { border-color: #fff; }
     .inv-header {
       display: flex;
       justify-content: space-between;
@@ -1038,6 +1058,7 @@
 
   <div id="water-overlay"></div>
   <div id="air-bar" hidden></div>
+  <div id="glide-hud" hidden>🪽 滑空中（スペース長押し・見ている向きに進む。下を向くと速く、上を向くとゆっくり）</div>
   <div id="health-bar"></div>
 
   <div id="info-panel">
@@ -2715,6 +2736,33 @@
       ctx.fillRect(7, 7, 2, 2);
     });
 
+    // 色つきガラス(2026-12-05)。131 番から
+    const GLASS_COLORS = [
+      { key: 'red', name: '赤', rgb: '210, 50, 50', color: '#d23232', dye: 'red_dye' },
+      { key: 'yellow', name: '黄色', rgb: '230, 200, 40', color: '#e6c828', dye: 'yellow_dye' },
+      { key: 'blue', name: '青', rgb: '50, 90, 220', color: '#325adc', dye: 'blue_dye' },
+      { key: 'green', name: '緑', rgb: '60, 170, 60', color: '#3caa3c', dye: 'green_dye' },
+      { key: 'black', name: '黒', rgb: '40, 40, 40', color: '#282828', dye: 'black_dye' },
+      { key: 'white', name: '白', rgb: '240, 240, 240', color: '#f0f0f0', dye: 'white_dye' }
+    ];
+    GLASS_COLORS.forEach(c => {
+      textures[`glass_${c.key}`] = createPixelTexture(ctx => {
+        ctx.fillStyle = `rgba(${c.rgb}, 0.5)`;
+        ctx.fillRect(0, 0, 16, 16);
+        ctx.strokeStyle = '#ffffff';
+        ctx.strokeRect(0.5, 0.5, 15, 15);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+        ctx.fillRect(2, 2, 2, 2);
+        ctx.fillRect(3, 4, 1, 1);
+      });
+    });
+    // 石の板・フェンスの絵
+    textures.fenceWood = createPixelTexture(ctx => {
+      speckle(ctx, '#b8894f', ['#a87a44', '#c89a5f'], 40);
+      ctx.fillStyle = '#6a4a22';
+      ctx.fillRect(0, 7, 16, 1);
+    });
+
     /* --- Block Definitions & Texture Atlas --- */
     // 地形はチャンク（16×16列）ごとに「見えている面」だけをまとめて描く。
     // そのために全ブロックの絵を1枚の画像（アトラス）に並べ、面ごとにどの絵を使うかを決める
@@ -2737,7 +2785,8 @@
       'abyssStone', 'glowShroom', 'abyssRift', 'mushStem', 'trapFloor', 'arrowTrap',
       ...BED_COLORS.flatMap(c => [`bedTop_${c.key}`, `bedSide_${c.key}`]),
       'switchOff', 'switchOn', 'wireOff', 'wireOn', 'rlampOff', 'rlampOn',
-      'pistonTop0', 'pistonTop1', 'pistonTop2', 'pistonTop3', 'pistonSide', 'pistonSideExt', 'pistonHead'
+      'pistonTop0', 'pistonTop1', 'pistonTop2', 'pistonTop3', 'pistonSide', 'pistonSideExt', 'pistonHead',
+      ...GLASS_COLORS.map(c => `glass_${c.key}`), 'fenceWood'
     ];
     const ATLAS_COLS = 8;
     const ATLAS_ROWS = Math.ceil(ATLAS_TILES.length / ATLAS_COLS);
@@ -2893,6 +2942,29 @@
       BLOCKS[115 + d] = { name: 'ピストン（のびている）', tiles: [tile(`pistonTop${d}`), tile('planks'), tile('pistonSideExt')], tier: 0, drop: 'piston', piston: d, pistonOut: true, map: '#6a6a6a' };
     }
     BLOCKS[119] = { name: 'ピストンのヘッド', tiles: same('pistonHead'), tier: 0, pistonHead: true, map: '#b8894f' };
+    // 形のかわるブロック(2026-12-05)。boxes は、ブロックの中心からの [x0,y0,z0,x1,y1,z1]。
+    // 見た目も当たり判定も boxes のとおり。まわりのブロックの面は隠さない(seeThrough)
+    const STAIR_BOXES = [
+      [[-0.5, -0.5, -0.5, 0.5, 0, 0.5], [0, 0, -0.5, 0.5, 0.5, 0.5]],  // 高いほうが +x
+      [[-0.5, -0.5, -0.5, 0.5, 0, 0.5], [-0.5, 0, -0.5, 0, 0.5, 0.5]], // -x
+      [[-0.5, -0.5, -0.5, 0.5, 0, 0.5], [-0.5, 0, 0, 0.5, 0.5, 0.5]],  // +z
+      [[-0.5, -0.5, -0.5, 0.5, 0, 0.5], [-0.5, 0, -0.5, 0.5, 0.5, 0]]  // -z
+    ];
+    const STAIR_BASE = 120;  // 120〜123 木の階段、124〜127 石の階段
+    const SLAB_PLANKS = 128;
+    const SLAB_STONE = 129;
+    const FENCE = 130;
+    const GLASS_BASE = 131;  // 131〜136 色つきガラス
+    for (let d = 0; d < 4; d++) {
+      BLOCKS[STAIR_BASE + d] = { name: '木の階段', tiles: same('planks'), tier: 0, drop: 'planks_stairs', boxes: STAIR_BOXES[d], seeThrough: true, map: '#b8894f' };
+      BLOCKS[STAIR_BASE + 4 + d] = { name: '石の階段', tiles: same('stone'), tier: 1, drop: 'stone_stairs', boxes: STAIR_BOXES[d], seeThrough: true, map: '#808080' };
+    }
+    BLOCKS[SLAB_PLANKS] = { name: '木の半ブロック', tiles: same('planks'), tier: 0, drop: 'planks_slab', boxes: [[-0.5, -0.5, -0.5, 0.5, 0, 0.5]], seeThrough: true, map: '#b8894f' };
+    BLOCKS[SLAB_STONE] = { name: '石の半ブロック', tiles: same('stone'), tier: 1, drop: 'stone_slab', boxes: [[-0.5, -0.5, -0.5, 0.5, 0, 0.5]], seeThrough: true, map: '#808080' };
+    BLOCKS[FENCE] = { name: 'フェンス', tiles: same('fenceWood'), tier: 0, drop: 'fence', boxes: [[-0.15, -0.5, -0.15, 0.15, 0.5, 0.15], [-0.5, 0.05, -0.05, 0.5, 0.3, 0.05], [-0.05, 0.05, -0.5, 0.05, 0.3, 0.5]], hit: [[-0.5, -0.5, -0.5, 0.5, 0.5, 0.5]], seeThrough: true, fence: true, map: '#b8894f' };
+    GLASS_COLORS.forEach((c, i) => {
+      BLOCKS[GLASS_BASE + i] = { name: `${c.name}いガラス`, tiles: same(`glass_${c.key}`), tier: 0, drop: `${c.key}_glass`, seeThrough: true, render: 'glass', map: c.color };
+    });
     const GRASS = 1;
     const DIRT = 2;
     const STONE = 3;
@@ -3121,15 +3193,18 @@
     function loadWorldsMeta() {
       try {
         const meta = JSON.parse(localStorage.getItem(WORLDS_KEY));
-        if (meta && meta.current >= 1 && meta.current <= SAVE_SLOTS) return { current: meta.current, names: meta.names || {} };
+        if (meta && meta.current >= 1 && meta.current <= SAVE_SLOTS) return { current: meta.current, names: meta.names || {}, modes: meta.modes || {} };
       } catch (e) {
         // 読めなければ、はじめてと同じ
       }
-      return { current: 1, names: {} };
+      return { current: 1, names: {}, modes: {} };
     }
     const worldsMeta = loadWorldsMeta();
     const currentSlot = worldsMeta.current;
     const SAVE_KEY = slotKey(currentSlot);
+    // クリエイティブモード(2026-12-05): ブロックが使い放題・空を飛べる・敵が出ない・ダメージを受けない。建物作り用。
+    // どのワールドがクリエイティブかは worldsMeta.modes に書く(セーブの中身は同じ形のまま)
+    const IS_CREATIVE = worldsMeta.modes[currentSlot] === 'creative';
     // 版 6 で異世界を足した。版 5 のセーブもそのまま読める（表の世界として引きつぎ、異世界はまだ無いあつかい）
     const SAVE_VERSION = 6;
     const READABLE_SAVES = [5, 6];
@@ -3289,6 +3364,30 @@
       buf.indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
     }
 
+    // 箱 b = [x0,y0,z0,x1,y1,z1](ブロックの中心から)の 6 面を描く。ほかの箱にかくれる面はそのまま描く(少し重なるだけ)
+    function addBoxFaces(buf, x, y, z, b, def) {
+      const [x0, y0, z0, x1, y1, z1] = b;
+      const faces = [
+        { dir: [1, 0, 0], c: [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], shade: 0.8, side: 2 },
+        { dir: [-1, 0, 0], c: [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], shade: 0.8, side: 2 },
+        { dir: [0, 1, 0], c: [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], shade: 1.0, side: 0 },
+        { dir: [0, -1, 0], c: [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], shade: 0.55, side: 1 },
+        { dir: [0, 0, 1], c: [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], shade: 0.9, side: 2 },
+        { dir: [0, 0, -1], c: [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], shade: 0.9, side: 2 }
+      ];
+      for (const f of faces) {
+        // 大きなブロックの面にぴったりくっついていて、隣がふさがっているなら描かない
+        const onEdge = f.dir[0] === 1 ? x1 === 0.5 : f.dir[0] === -1 ? x0 === -0.5
+          : f.dir[1] === 1 ? y1 === 0.5 : f.dir[1] === -1 ? y0 === -0.5
+          : f.dir[2] === 1 ? z1 === 0.5 : z0 === -0.5;
+        if (onEdge && !def.fence) {
+          const n = neighborForMesh(x + f.dir[0], y + f.dir[1], z + f.dir[2]);
+          if (n !== 0 && !BLOCKS[n].seeThrough) continue;
+        }
+        addFace(buf, x, y, z, { dir: f.dir, corners: f.c, shade: f.shade }, def.tiles[f.side]);
+      }
+    }
+
     function makeChunkMesh(buf, material) {
       if (buf.indices.length === 0) return null;
       const geometry = new THREE.BufferGeometry();
@@ -3324,6 +3423,10 @@
             if (def.render === 'cross') {
               // 草花や作物は、×の形に交差した2枚の板で描く
               CROSS_FACES.forEach(face => addFace(glass, x, y, z, face, def.tiles[2]));
+              continue;
+            }
+            if (def.boxes) { // 階段・半ブロック・フェンス: 箱をいくつか組み合わせて描く
+              for (const b of def.boxes) addBoxFaces(opaque, x, y, z, b, def);
               continue;
             }
             const buf = def.render === 'water' ? water : def.render === 'lava' ? lava
@@ -4799,7 +4902,7 @@
         key: 'sky_king', type: 'sky_king', emoji: '👑',
         hint: '天空の城の天守の 3 階（玉座の間）',
         loot: [['diamond', 24], ['emerald', 32], ['star_shard', 6], ['golden_apple', 8]],
-        specials: [['king_sword', { sharpness: 5 }], ['king_armor', { protection: 4 }], ['enchanted_book', { life_steal: 2 }]]
+        specials: [['king_sword', { sharpness: 5 }], ['king_armor', { protection: 4 }], ['king_helmet', { protection: 3 }], ['king_leggings', { protection: 3 }], ['king_boots', { protection: 3 }], ['enchanted_book', { life_steal: 2 }]]
       }
     };
     const bossLairs = [];        // { key, dim, x, y, z, half, height, chest }
@@ -6459,6 +6562,14 @@
       drownTimer: 0
     };
 
+    const GLIDE_SPEED = 10;
+    const glideHud = document.getElementById('glide-hud');
+    // グライダー(つばさ)を持ち物に持っているか
+    function hasGlider() {
+      for (let i = 0; i < usableSlots(); i++) if (inventory[i] && inventory[i].id === 'glider') return true;
+      return false;
+    }
+
     /* --- Collision (当たり判定) --- */
     // ブロック n は n-0.5 〜 n+0.5 の範囲を占める（見た目と当たり判定をそろえる）
     const COLLISION_EPS = 1e-4;
@@ -6474,7 +6585,15 @@
       for (let bx = minX; bx <= maxX; bx++) {
         for (let by = minY; by <= maxY; by++) {
           for (let bz = minZ; bz <= maxZ; bz++) {
-            if (isSolid(bx, by, bz)) return true;
+            if (!isSolid(bx, by, bz)) continue;
+            const def = BLOCKS[getBlock(bx, by, bz)];
+            if (!def.boxes) return true;
+            // 階段・半ブロック: 箱ごとにぶつかるか調べる
+            for (const b of (def.hit || def.boxes)) {
+              if (x + radius > bx + b[0] + COLLISION_EPS && x - radius < bx + b[3] - COLLISION_EPS &&
+                  z + radius > bz + b[2] + COLLISION_EPS && z - radius < bz + b[5] - COLLISION_EPS &&
+                  feetY + height > by + b[1] + COLLISION_EPS && feetY < by + b[4] - COLLISION_EPS) return true;
+            }
           }
         }
       }
@@ -6542,13 +6661,14 @@
 
     // opts.fire: 火・溶岩のダメージ（マグマクリームを食べていると受けない）
     function damagePlayer(amount, knockbackDir = null, opts = {}) {
+      if (IS_CREATIVE) return; // クリエイティブはダメージを受けない
       if (player.invulnerableTimer > 0 || player.health <= 0) return;
       if (opts.fire && player.fireResistTimer > 0) return;
       if (opts.fire) amount = Math.max(1, Math.round(amount * (1 - Math.min(0.8, armorEnch('fire_protection') * 0.2)))); // 火炎耐性
       // 防具を持っていればダメージが減る。盾で守っていればさらに減る
       const protection = armorProtection();
       let reduced = Math.max(1, Math.round(amount * (1 - protection)));
-      if (protection > 0) wearItem(bestArmorIndex()); // よろいはダメージを受けるとへる
+      if (protection > 0) equippedArmorList().forEach(i => wearItem(i)); // 防具はダメージを受けるとへる
       if (isBlocking()) {
         reduced = Math.floor(reduced * 0.2);
         playSound('hit');
@@ -8549,7 +8669,7 @@
 
     function updateRaid(delta) {
       if (!raid.active) {
-        if (bloodMoon.active || !villages.length) return;
+        if (IS_CREATIVE || bloodMoon.active || !villages.length) return;
         // 村の近くにいるあいだだけ、数える
         const near = villages.findIndex((v, i) => villageState[i].pop > 0 && Math.hypot(camera.position.x - v.x, camera.position.z - v.z) < VILLAGER_RANGE);
         if (near < 0) return;
@@ -9266,6 +9386,7 @@
               pos.y > feetY - f.size * 0.5 && pos.y < feetY + player.bodyHeight + f.size * 0.5;
           } else {
             target = mobs.find(m => {
+              if (f.wandDamage && (m.tamed || (m.def && m.def.villager))) return false; // 魔法は仲間や村人に当たらない
               const mp = m.group.position;
               return Math.abs(pos.x - mp.x) < m.radius + hitR && Math.abs(pos.z - mp.z) < m.radius + hitR &&
                 pos.y > mp.y - 0.3 && pos.y < mp.y + m.height + 0.3;
@@ -9277,7 +9398,8 @@
         const at = pos.clone();
         removeFireball(i);
         // 打ち返した火の玉は強い（ガストは一発でたおせる）
-        if (target) hitMob(target, Math.max(40, f.damage * 4), at);
+        if (target) hitMob(target, f.wandDamage || Math.max(40, f.damage * 4), at);
+        if (target && f.wandDamage) setMobOnFire(target, 3);
         if (f.blast > 0) {
           fireballBlast(at, f);
         } else {
@@ -9495,8 +9617,16 @@
     function updateMobs(delta) {
       updateTreasure(delta);
       updateTraps(delta);
-      updateSpawning(delta);
-      updateSpawners(delta);
+      if (IS_CREATIVE) {
+        // クリエイティブ: 敵は出ない(動物と海の生き物だけ)。もし敵がいたら消す
+        updateSeaLifeSpawning(delta);
+        updateAnimalSpawning(delta);
+        mobs.filter(m => !m.def.passive && !m.tamed).forEach(m => removeMob(m));
+        if (boss) { boss = null; bossBar.hidden = true; }
+      } else {
+        updateSpawning(delta);
+        updateSpawners(delta);
+      }
 
       const playerFeet = camera.position.y - player.eye;
       const playerCenter = new THREE.Vector3(camera.position.x, playerFeet + 0.9, camera.position.z);
@@ -9540,6 +9670,11 @@
           if (mob.hitFlashTimer <= 0) setMobColor(mob, mob.tint);
         }
         if (mob.attackCooldown > 0) mob.attackCooldown -= delta;
+        if (mob.iceTimer > 0) { // 氷の魔法でこおっている: 動けず、こうげきもできない
+          mob.iceTimer -= delta;
+          mob.attackCooldown = Math.max(mob.attackCooldown || 0, 0.3);
+          if (mob.iceTimer <= 0) setMobColor(mob, mob.tint);
+        }
 
         mob.moveX = 0;
         mob.moveZ = 0;
@@ -9787,6 +9922,7 @@
         // 赤い月の夜は、近くの村人をおそう
         if (((bloodMoon.active && mob.bloodMoon) || mob.raider) && mob.def.ai === 'melee') raidVillagers(mob, delta, flatDist);
 
+        if (mob.iceTimer > 0) { mob.moveX = 0; mob.moveZ = 0; }
         if (!mob.rider) moveMob(mob, delta);
       });
 
@@ -9811,7 +9947,7 @@
       mummy: { items: [['pharaoh_crown', 1], ['diamond', 12], ['emerald', 20]], book: { protection: 6 } },
       nether_dragon: { items: [['dragon_blade', 1], ['diamond', 20], ['golden_apple', 6]], book: { sharpness: 7 } },
       elder_guardian: { items: [['abyss_trident', 1, { loyalty: 3, channeling: 1, impaling: 5 }], ['diamond', 14], ['heart_of_sea', 3]], book: { impaling: 7 } },
-      sky_king: { items: [['radiant_blade', 1, { sharpness: 7, life_steal: 1 }], ['diamond', 24], ['star_shard', 8]], book: { thunder: 3 } }
+      sky_king: { items: [['radiant_blade', 1, { sharpness: 7, life_steal: 1 }], ['king_helmet', 1], ['king_leggings', 1], ['king_boots', 1], ['diamond', 24], ['star_shard', 8]], book: { thunder: 3 } }
     };
     let rematch = { defeated: {} };
     const rematchOpen = () => !!lairsDefeated.sky_dragon;
@@ -11543,6 +11679,7 @@
     const HARDNESS = { 0: 0.5, 1: 1.6, 2: 2.6, 3: 3.6, 4: 18 }; // 素手のときの秒数（ツルハシの必要度ごと）
 
     function miningSeconds(def) {
+      if (IS_CREATIVE) return 0.08; // クリエイティブ: ほぼ一瞬でこわせる
       if (def.render === 'cross' || def.torch || def.web) return 0.1; // 草花・松明・クモの巣はすぐ取れる
       const tier = pickaxeTier();
       const base = HARDNESS[def.tier] !== undefined ? HARDNESS[def.tier] : 0.5;
@@ -11646,6 +11783,7 @@
 
       const pos = new THREE.Vector3(target.x, target.y, target.z);
       const give = (id, count = 1) => {
+        if (IS_CREATIVE) return; // クリエイティブは、こわしても何も手に入らない(使い放題だから)
         if (addItem(id, count)) return;
         spawnDroppedItem(id, count, pos.clone()); // 持ち物に入らなければ地面に落ちる
         notifyInventoryFull();
@@ -11722,6 +11860,11 @@
         camera.getWorldDirection(f);
         blockId = PISTON_BASE + (Math.abs(f.x) > Math.abs(f.z) ? (f.x > 0 ? 0 : 1) : (f.z > 0 ? 2 : 3));
       }
+      if (item.stairItem) { // 階段: 見ている向きに上っていく(高いほうが前)
+        const f = new THREE.Vector3();
+        camera.getWorldDirection(f);
+        blockId = item.block + (Math.abs(f.x) > Math.abs(f.z) ? (f.x > 0 ? 0 : 1) : (f.z > 0 ? 2 : 3));
+      }
       if (addBlock(cell.x, cell.y, cell.z, blockId, true)) {
         if (item.pistonItem) showToast('🔧 ピストン: 見ていた向きに、ブロックを 1 つ押し出す（上の矢じるしが向き）');
         consumeHeldItem();
@@ -11776,6 +11919,101 @@
         inventory[selectedSlot] = { id: 'bucket', count: 1 };
         renderInventory();
         updateRaycast();
+      }
+    }
+
+    /* --- 魔法の杖(2026-12-05) --- */
+    // 経験値を使って魔法をうつ。R キーで魔法をえらぶ。経験値は、足りなければレベルをくずして使う
+    const WAND_SPELLS = [
+      { key: 'fire', name: '火の玉', emoji: '🔥', cost: 3 },
+      { key: 'heal', name: '回復', emoji: '💚', cost: 6 },
+      { key: 'ice', name: '氷', emoji: '❄️', cost: 3 }
+    ];
+    let wandSpell = 0;
+    let wandCooldown = 0;
+
+    function totalXp() {
+      let t = xpPoints;
+      for (let l = 0; l < xpLevel; l++) t += xpNeeded(l);
+      return t;
+    }
+
+    // 経験値を points だけ使う。足りなければ false（何も減らさない）
+    function spendXp(points) {
+      if (totalXp() < points) return false;
+      xpPoints -= points;
+      while (xpPoints < 0 && xpLevel > 0) {
+        xpLevel--;
+        xpPoints += xpNeeded(xpLevel);
+      }
+      updateXpUI();
+      return true;
+    }
+
+    function cycleWandSpell() {
+      wandSpell = (wandSpell + 1) % WAND_SPELLS.length;
+      const sp = WAND_SPELLS[wandSpell];
+      showToast(`🪄 魔法: ${sp.emoji} ${sp.name}（経験値 ${sp.cost} ぶん使う）`);
+      renderInventory();
+    }
+
+    function wandHudText() {
+      const d = heldItemDef();
+      if (!d || d.kind !== 'wand') return '';
+      const sp = WAND_SPELLS[wandSpell];
+      return ` ／ 🪄 ${sp.emoji}${sp.name}（R で切りかえ）`;
+    }
+
+    function castWand() {
+      const now = performance.now();
+      if (now < wandCooldown) return;
+      const sp = WAND_SPELLS[wandSpell];
+      if (sp.key === 'heal' && player.health >= player.maxHealth) return showToast('❤️ 体力はいっぱいです');
+      if (!spendXp(sp.cost)) return showToast(`⭐ 経験値が足りない（${sp.name}は ${sp.cost} ぶん。敵をたおしたり鉱石を掘ったりすると増える）`);
+      wandCooldown = now + 600;
+      wearItem(selectedSlot);
+      swingHand();
+      camera.getWorldDirection(lookDirection);
+      const power = 1 + Math.min(xpLevel, 20) * 0.05; // レベルが高いと少し強い
+      if (sp.key === 'fire') {
+        const from = camera.position.clone().addScaledVector(lookDirection, 0.8);
+        launchFireball(null, from, camera.position.clone().addScaledVector(lookDirection, 20), { speed: 24, damage: 6, size: 0.35 });
+        const f = fireballs[fireballs.length - 1];
+        f.reflected = true; // 敵に当たる火の玉
+        f.wandDamage = Math.round(16 * power);
+        playSound('explosion');
+      } else if (sp.key === 'heal') {
+        healPlayer(Math.round(8 * power));
+        spawnParticles(camera.position.clone().add(new THREE.Vector3(0, -0.6, 0)), 0x6aff8a, 18, 2.5);
+        playSound('eat');
+        showToast('💚 回復の魔法！');
+      } else {
+        // 氷: まっすぐ前の敵に当てて、4秒こおらせる(ボスは動きが止まらず、ダメージだけ)
+        let best = null;
+        for (const m of mobs) {
+          if (m.health <= 0 || m.tamed || (m.def && m.def.villager)) continue;
+          const c = m.group.position.clone().add(new THREE.Vector3(0, m.height / 2, 0));
+          const to = c.clone().sub(camera.position);
+          const along = to.dot(lookDirection);
+          if (along < 0.5 || along > 22) continue;
+          const off = to.clone().addScaledVector(lookDirection, -along).length();
+          if (off > m.radius + 1.0 + along * 0.08) continue;
+          if (!best || along < best.along) best = { m, along, c };
+        }
+        // 氷のつぶ
+        for (let d = 1; d < (best ? best.along : 12); d += 1.5) {
+          spawnParticles(camera.position.clone().addScaledVector(lookDirection, d), 0xbfe8ff, 2, 0.6);
+        }
+        if (best) {
+          const m = best.m;
+          hitMob(m, Math.round(8 * power), best.c);
+          if (m.health > 0 && !m.def.boss) {
+            m.iceTimer = 4;
+            setMobColor(m, 0x9ad8ff);
+          }
+          spawnParticles(best.c, 0xffffff, 16, 3);
+        }
+        playSound('hurt');
       }
     }
 
@@ -11896,6 +12134,7 @@
         return;
       }
       if (item.kind === 'bow') return shootPlayerArrow();
+      if (item.kind === 'wand') return castWand();
       if (item.kind === 'shield') return; // 右クリックを押しているあいだ守る
       if (item.kind === 'bucket') return useBucket(item);
       if (!t) return;
@@ -11980,6 +12219,7 @@
 
     window.addEventListener('contextmenu', e => e.preventDefault());
 
+    let lastSpaceTap = 0;
     window.addEventListener('keydown', (e) => {
       switch (e.code) {
         case 'KeyW':
@@ -12004,11 +12244,29 @@
           if (riding) dismountHorse();
           break;
         case 'Space':
+          if (IS_CREATIVE && !e.repeat) { // クリエイティブ: スペースを 2 回すばやく押すと、空を飛ぶ/やめる
+            const now = performance.now();
+            if (now - lastSpaceTap < 350) {
+              player.flying = !player.flying;
+              player.velocity.y = 0;
+              showToast(player.flying ? '🕊️ 空を飛んでいる（スペースで上、Shift で下。もう 1 回 2 回押すとやめる）' : '🚶 飛ぶのをやめた');
+            }
+            lastSpaceTap = now;
+          }
           if (player.onGround && player.health > 0) {
             player.loud = Math.max(player.loud || 0, 0.8); // 跳ぶと音が出る
             // 跳躍のポーション: 強さ1つにつき1マス高く跳べる
             player.velocity.y = Math.sqrt(player.jumpVelocity ** 2 + 2 * GRAVITY * effectLevel('jump')) * (riding ? RIDE_JUMP : 1);
             player.onGround = false;
+            playSound('jump');
+          }
+          else if (!e.repeat && !player.onGround && player.health > 0 && !player.inWater && !riding &&
+                   armorSetName() === 'king' && !player.airJumpUsed) {
+            // 天空王のそろい: 空中でもう 1 回ジャンプできる
+            player.airJumpUsed = true;
+            player.velocity.y = player.jumpVelocity;
+            player.fallFrom = camera.position.y - player.eye; // 落ち始めからやりなおし
+            spawnParticles(new THREE.Vector3(camera.position.x, camera.position.y - player.eye, camera.position.z), 0x9ae8ff, 12, 3);
             playSound('jump');
           }
           keys.jump = true;
@@ -12024,6 +12282,9 @@
         case 'Escape':
           if (inventoryOpen) closeInventoryScreen(false);
           if (codexOpen) closeCodex(false);
+          break;
+        case 'KeyR':
+          if (controls.isLocked && (heldItemDef() || {}).kind === 'wand') cycleWandSpell();
           break;
         case 'KeyL':
           // 実績と図鑑
@@ -12166,8 +12427,8 @@
       queen_fang: { name: '女王のキバ', kind: 'sword', damage: 30, color: '#c8ff6a', emoji: '🗡️', stack: 1, durability: 1400 },
       pharaoh_mask: { name: 'ファラオの黄金のマスク', kind: 'armor', protection: 0.72, color: '#e0b83a', emoji: '🪬', stack: 1, durability: 1000 },
       dragon_sword: { name: 'ドラゴンの剣', kind: 'sword', damage: 40, color: '#ff7a1a', emoji: '⚔️', stack: 1, durability: 2000 },
-      iron_armor: { name: '鉄のよろい', kind: 'armor', protection: 0.3, color: '#d8d8d8', emoji: '🦺', stack: 1, durability: 200 },
-      diamond_armor: { name: 'ダイヤのよろい', kind: 'armor', protection: 0.5, color: '#44eedd', emoji: '🦺', stack: 1, durability: 500 },
+      iron_armor: { name: '鉄のよろい', kind: 'armor', slot: 'chest', set: 'iron', protection: 0.3, color: '#d8d8d8', emoji: '🦺', stack: 1, durability: 200 },
+      diamond_armor: { name: 'ダイヤのよろい', kind: 'armor', slot: 'chest', set: 'diamond', protection: 0.5, color: '#44eedd', emoji: '🦺', stack: 1, durability: 500 },
       hoe: { name: 'クワ', kind: 'hoe', color: '#a07449', emoji: '🔱', stack: 1, durability: 80 },
       bow: { name: '弓', kind: 'bow', color: '#8a6236', emoji: '🏹', stack: 1, durability: 200 },
       shield: { name: '盾', kind: 'shield', color: '#9a6a36', emoji: '🛡️', stack: 1, durability: 180 },
@@ -12236,7 +12497,7 @@
       king_sword: { name: '天空王の剣', kind: 'sword', damage: 72, color: '#9ae8ff', emoji: '🗡️', stack: 1, durability: 3500, legend: true },
       // 覚醒した天空の王だけが落とす
       radiant_blade: { name: '光の大王の剣', kind: 'sword', damage: 90, color: '#ffe27a', emoji: '🗡️', stack: 1, durability: 4000, legend: true },
-      king_armor: { name: '天空王のよろい', kind: 'armor', protection: 0.82, color: '#e0c050', emoji: '🥋', stack: 1, durability: 2000, legend: true }
+      king_armor: { name: '天空王のよろい', kind: 'armor', slot: 'chest', set: 'king', protection: 0.82, color: '#e0c050', emoji: '🥋', stack: 1, durability: 2000, legend: true }
     };
     // 色つきブロックと染料
     const COLOR_LIST = [
@@ -12256,6 +12517,34 @@
     // 色つきベッド(羊毛 3 + 木の板 3)
     BED_COLORS.forEach((c, i) => {
       ITEMS[`${c.key}_bed`] = { name: `${c.name}のベッド`, kind: 'block', block: 100 + i, color: c.color, emoji: '🛏️' };
+    });
+
+    // 階段・半ブロック・フェンス・色つきガラス
+    // 防具は 4 つに分かれている(2026-12-05): かぶと head・よろい chest・すね当て legs・くつ feet。
+    // 持ち物にあるそれぞれのいちばん良いものが効き、ダメージ軽減は足し算(最大 85%)。slot が無い前からの防具は「よろい」あつかい。
+    // 4 つとも同じ set なら、その set の特別な力(SET_BONUSES)がつく
+    [['iron', '鉄', '#d8d8d8', 200, [0.08, 0.1, 0.06]], ['diamond', 'ダイヤ', '#44eedd', 500, [0.1, 0.14, 0.08]], ['king', '天空王', '#e0c050', 2000, [0.12, 0.16, 0.1]]].forEach(([set, label, color, dur, [h, l, b]]) => {
+      const legend = set === 'king';
+      ITEMS[`${set}_helmet`] = { name: `${label}のかぶと`, kind: 'armor', slot: 'head', set, protection: h, color, emoji: '🪖', stack: 1, durability: dur, ...(legend ? { legend } : {}) };
+      ITEMS[`${set}_leggings`] = { name: `${label}のすね当て`, kind: 'armor', slot: 'legs', set, protection: l, color, emoji: '👖', stack: 1, durability: dur, ...(legend ? { legend } : {}) };
+      ITEMS[`${set}_boots`] = { name: `${label}のくつ`, kind: 'armor', slot: 'feet', set, protection: b, color, emoji: '🥾', stack: 1, durability: dur, ...(legend ? { legend } : {}) };
+    });
+    const ARMOR_SLOTS = ['head', 'chest', 'legs', 'feet'];
+    const ARMOR_SLOT_NAMES = { head: 'かぶと', chest: 'よろい', legs: 'すね当て', feet: 'くつ' };
+    const SET_BONUSES = {
+      iron: { name: '鉄のそろい', desc: 'ダメージ -10%' },
+      diamond: { name: 'ダイヤのそろい', desc: '落下ダメージなし' },
+      king: { name: '天空王のそろい', desc: '空中でもう 1 回ジャンプできる（2 段ジャンプ）' }
+    };
+    ITEMS.glider = { name: 'グライダー（つばさ）', kind: 'wings', color: '#e8f0ff', emoji: '🪽', stack: 1 };
+    ITEMS.magic_wand = { name: '魔法の杖', kind: 'wand', color: '#c08aff', emoji: '🪄', stack: 1, durability: 400 };
+    ITEMS.planks_stairs = { name: '木の階段', kind: 'block', block: STAIR_BASE, stairItem: true, color: '#b8894f', emoji: '🪜' };
+    ITEMS.stone_stairs = { name: '石の階段', kind: 'block', block: STAIR_BASE + 4, stairItem: true, color: '#808080', emoji: '🪜' };
+    ITEMS.planks_slab = { name: '木の半ブロック', kind: 'block', block: SLAB_PLANKS, color: '#b8894f', emoji: '▬' };
+    ITEMS.stone_slab = { name: '石の半ブロック', kind: 'block', block: SLAB_STONE, color: '#808080', emoji: '▬' };
+    ITEMS.fence = { name: 'フェンス', kind: 'block', block: FENCE, color: '#b8894f', emoji: '🚧' };
+    GLASS_COLORS.forEach((c, i) => {
+      ITEMS[`${c.key}_glass`] = { name: `${c.name}いガラス`, kind: 'block', block: GLASS_BASE + i, color: c.color, emoji: '🪟' };
     });
 
     // 回路(スイッチ・回路ブロック・ライト・ピストン)
@@ -12413,7 +12702,26 @@
       return best;
     }
     const bestPickaxeIndex = () => bestIndexBy(def => (def.kind === 'pickaxe' ? def.tier : 0));
-    const bestArmorIndex = () => bestIndexBy(def => def.protection || 0);
+    // 4 つの場所(かぶと・よろい・すね当て・くつ)それぞれの、いちばん良い防具が持ち物の何番目か。無ければ -1
+    function equippedArmorIndexes() {
+      const best = { head: -1, chest: -1, legs: -1, feet: -1 };
+      const bestValue = { head: 0, chest: 0, legs: 0, feet: 0 };
+      for (let i = 0; i < usableSlots(); i++) {
+        const item = inventory[i];
+        const def = item && ITEMS[item.id];
+        if (!def || !def.protection) continue;
+        const slot = def.slot || 'chest';
+        if (def.protection > bestValue[slot]) { bestValue[slot] = def.protection; best[slot] = i; }
+      }
+      return best;
+    }
+    const equippedArmorList = () => Object.values(equippedArmorIndexes()).filter(i => i >= 0);
+    // 4 つとも同じ set なら、その名前(そうでなければ null)
+    function armorSetName() {
+      const idx = equippedArmorIndexes();
+      const sets = ARMOR_SLOTS.map(sl => (idx[sl] >= 0 ? ITEMS[inventory[idx[sl]].id].set || null : null));
+      return sets[0] && sets.every(x => x === sets[0]) ? sets[0] : null;
+    }
 
     // 空いている枠に、残り回数つきで道具を入れる（修理したときに使う）
     function giveTool(id, uses, ench = undefined) {
@@ -12489,6 +12797,7 @@
     function consumeHeldItem() {
       const held = inventory[selectedSlot];
       if (!held) return;
+      if (IS_CREATIVE) return; // クリエイティブ: へらない
       held.count--;
       if (held.count <= 0) inventory[selectedSlot] = null;
       renderInventory();
@@ -12502,26 +12811,25 @@
 
     // ツルハシは手に持っているときだけ効果がある（剣と同じ）。防具は持っていれば効く
     function pickaxeTier() {
+      if (IS_CREATIVE) return 4; // クリエイティブは、どのブロックもこわせる
       const def = heldItemDef();
       return def && def.kind === 'pickaxe' ? def.tier : 0;
     }
 
-    function bestArmor() {
-      const i = bestArmorIndex();
-      return i < 0 ? null : ITEMS[inventory[i].id];
-    }
-
     function armorProtection() {
-      const armor = bestArmor();
-      if (!armor) return 0;
-      const item = inventory[bestArmorIndex()];
-      return Math.min(0.85, armor.protection + enchLevel(item, 'protection') * 0.04);
+      let total = 0;
+      equippedArmorList().forEach(i => {
+        total += ITEMS[inventory[i].id].protection + enchLevel(inventory[i], 'protection') * 0.04;
+      });
+      if (armorSetName() === 'iron') total += 0.1;
+      return Math.min(0.85, total);
     }
 
-    // 防具についている力（ダメージ軽減・火炎耐性）
+    // 防具についている力（ダメージ軽減・火炎耐性は足し算、そのほかは、いちばん強いもの）
     const armorEnch = key => {
-      const i = bestArmorIndex();
-      return i < 0 ? 0 : enchLevel(inventory[i], key);
+      const levels = equippedArmorList().map(i => enchLevel(inventory[i], key));
+      if (levels.length === 0) return 0;
+      return key === 'fire_protection' ? levels.reduce((a, b) => a + b, 0) : Math.max(...levels);
     };
 
     function heldPickaxeName() {
@@ -12577,6 +12885,12 @@
       shaped('diamond_sword', 1, ['D', 'D', 'K'], { D: 'diamond', K: 'stick' }),
       shaped('iron_armor', 1, ['I.I', 'IXI', 'III'], { I: 'iron', X: 'string' }),
       shaped('diamond_armor', 1, ['D.D', 'DXD', 'DDD'], { D: 'diamond', X: 'string' }),
+      shaped('iron_helmet', 1, ['III', 'I.I'], { I: 'iron' }),
+      shaped('iron_leggings', 1, ['III', 'I.I', 'I.I'], { I: 'iron' }),
+      shaped('iron_boots', 1, ['I.I', 'I.I'], { I: 'iron' }),
+      shaped('diamond_helmet', 1, ['DDD', 'D.D'], { D: 'diamond' }),
+      shaped('diamond_leggings', 1, ['DDD', 'D.D', 'D.D'], { D: 'diamond' }),
+      shaped('diamond_boots', 1, ['D.D', 'D.D'], { D: 'diamond' }),
       shaped('bow', 1, ['.KX', 'K.X', '.KX'], { K: 'stick', X: 'string' }),
       shaped('arrow', 4, ['S', 'K', 'L'], { S: 'stone', K: 'stick', L: 'leaves' }),
       shaped('arrow', 4, ['S', 'K', 'F'], { S: 'stone', K: 'stick', F: 'feather' }),
@@ -12590,6 +12904,14 @@
       ...BED_COLORS.map(c => shaped(`${c.key}_bed`, 1, ['WWW', 'PPP'], { W: `wool_${c.key}`, P: 'planks' })),
       // 羊毛は染料で色を変えられる(白い羊毛 + 染料)
       ...['red', 'yellow', 'blue', 'green', 'black'].map(k => shapeless(`wool_${k}`, 1, ['wool_white', `${k}_dye`])),
+      shaped('glider', 1, ['FKF', 'FXF', 'F.F'], { F: 'feather', K: 'stick', X: 'string' }),
+      shaped('magic_wand', 1, ['..D', '.K.', 'K..'], { D: 'diamond', K: 'stick' }),
+      shaped('planks_stairs', 4, ['P..', 'PP.', 'PPP'], { P: 'planks' }),
+      shaped('stone_stairs', 4, ['S..', 'SS.', 'SSS'], { S: 'stone' }),
+      shaped('planks_slab', 6, ['PPP'], { P: 'planks' }),
+      shaped('stone_slab', 6, ['SSS'], { S: 'stone' }),
+      shaped('fence', 3, ['PKP', 'PKP'], { P: 'planks', K: 'stick' }),
+      ...GLASS_COLORS.map(c => shapeless(`${c.key}_glass`, 1, ['glass', c.dye])),
       shapeless('circuit_wire', 4, ['iron', 'coal', 'gunpowder']),
       shaped('switch', 1, ['K', 'S'], { K: 'stick', S: 'stone' }),
       shaped('circuit_lamp', 1, ['.G.', 'GRG', '.G.'], { G: 'glass', R: 'circuit_wire' }),
@@ -13311,11 +13633,15 @@
 
       const held = inventory[selectedSlot];
       playerHand.textContent = held ? ITEMS[held.id].emoji : '✊';
-      const armor = bestArmor();
+      const armorPct = Math.round(armorProtection() * 100);
+      const armorCount = equippedArmorList().length;
+      const setName = armorSetName();
+      const armorText = armorCount === 0 ? '防具なし'
+        : `ダメージ -${armorPct}%（${armorCount}/4${setName ? ` ${SET_BONUSES[setName].name}` : ''}）`;
       const pickaxe = heldPickaxeName();
       const pocket = pickaxe ? null : pocketPickaxe();
       const pickaxeText = pickaxe || (pocket ? `${pocket.name}（手に持つと使える）` : 'ツルハシなし');
-      gearDisplay.textContent = `🛡️ ${armor ? `${armor.name}（ダメージ -${Math.round(armor.protection * 100)}%）` : '防具なし'} ／ ⛏️ ${pickaxeText}`;
+      gearDisplay.textContent = `🛡️ ${armorText} ／ ⛏️ ${pickaxeText}${wandHudText()}${IS_CREATIVE ? ' ／ 🎨 クリエイティブ（スペース 2 回で飛ぶ）' : ''}`;
 
       if (inventoryOpen) refreshScreen();
     }
@@ -13367,8 +13693,31 @@
     }
 
     // E キー・作業台: クラフト / チェスト・かまど: 中身
+    // クリエイティブ: すべてのブロックを、クリックで持ち物に入れられる(使ってもへらない)
+    const creativePanel = document.createElement('div');
+    creativePanel.id = 'creative-panel';
+    creativePanel.hidden = true;
+    if (IS_CREATIVE) {
+      creativePanel.innerHTML = '<h3>🎨 クリエイティブ: ブロックをクリックで持ち物に入れる（使ってもへらない）</h3><div id="creative-list"></div>';
+      const list = creativePanel.querySelector('#creative-list');
+      Object.entries(ITEMS).filter(([, d]) => d.kind === 'block').forEach(([id, d]) => {
+        const b = document.createElement('button');
+        b.textContent = d.emoji;
+        b.title = d.name;
+        b.style.background = d.color || '#555';
+        b.addEventListener('click', () => {
+          if (countItem(id) > 0) return showToast(`${d.name} はもう持っている`);
+          if (!addItem(id, 1)) showToast('🎒 持ち物がいっぱい。いらないものを捨てよう');
+          else renderInventory();
+        });
+        list.appendChild(b);
+      });
+      inventoryScreen.querySelector('.inv-window').appendChild(creativePanel);
+    }
+
     function openInventoryScreen(container = null) {
       inventoryOpen = true;
+      creativePanel.hidden = !IS_CREATIVE || !!container;
       openContainer = container;
       craftSize = isNearCraftingTable() ? 3 : 2;
       const titles = { chest: '📦 チェスト', furnace: '🏭 かまど', enchant: '✨ エンチャント台', brew: '⚗️ 醸造台', trade: '🤝 村人と交換' };
@@ -16120,6 +16469,10 @@
       // 1段の段差は自動で上る（階段や坂を歩きやすく）
       if (player.onGround) {
         const oldY = camera.position.y;
+        // 半ブロック・階段の段(0.5 マス)は、まず小さい段差から試す
+        camera.position.y = oldY + 0.5;
+        camera.position[axis] = old + amount;
+        if (!playerCollides()) return;
         camera.position.y = Math.floor(oldY - player.eye + 0.5 + COLLISION_EPS) + 0.5 + player.eye;
         camera.position[axis] = old + amount;
         if (!playerCollides()) return;
@@ -16245,7 +16598,8 @@
       if (player.slowTimer > 0) speedFactor *= 0.6;
       if (isBlocking()) speedFactor *= 0.4; // 盾で守っているあいだはゆっくり
       // Shift で そっと歩く（遅いかわりに、音で気づく敵（深淵）に気づかれにくい）
-      if (keys.sneak && !riding) speedFactor *= 0.45;
+      if (keys.sneak && !riding && !player.flying) speedFactor *= 0.45;
+      if (player.flying) speedFactor *= 2.2; // 空を飛ぶのは速い
       if (riding) speedFactor *= RIDE_SPEED;
       const walking = keys.forward || keys.backward || keys.left || keys.right;
       player.loud = Math.max(0, (player.loud || 0) - delta);
@@ -16285,6 +16639,18 @@
         horizontalMovement = moveDir.multiplyScalar(player.speed * speedFactor * delta);
       }
 
+      // グライダー(つばさ): 空中で落ちているあいだスペースを押し続けると、見ている向きに滑空する
+      player.gliding = hasGlider() && keys.jump && !player.onGround && !inWater && !inLava && !inWeb && !onLadder && !riding &&
+        (player.gliding || player.velocity.y < -1);
+      if (player.gliding) {
+        camera.getWorldDirection(lookDirection);
+        const flat = Math.hypot(lookDirection.x, lookDirection.z) || 1;
+        const glideSpeed = GLIDE_SPEED * (1 + Math.max(0, -lookDirection.y) * 0.5) * (lookDirection.y > 0.3 ? 0.7 : 1);
+        horizontalMovement.x += (lookDirection.x / flat) * glideSpeed * delta;
+        horizontalMovement.z += (lookDirection.z / flat) * glideSpeed * delta;
+      }
+      glideHud.hidden = !player.gliding;
+
       // ノックバック（攻撃を受けると吹き飛ばされ、すぐ減速する）
       horizontalMovement.x += player.velocity.x * delta;
       horizontalMovement.z += player.velocity.z * delta;
@@ -16305,7 +16671,16 @@
       player.edgeWarned = atEdge;
 
       // 重力 & 垂直移動（速く落ちても床をすり抜けないように、小さく分けて動かす）
-      if (onLadder) {
+      if (IS_CREATIVE && player.flying) {
+        player.velocity.y = keys.jump ? 7 : keys.sneak ? -7 : 0;
+        player.gliding = false;
+        player.fallFrom = camera.position.y - player.eye;
+      } else if (player.gliding) {
+        // 下を向くと速く落ち、上を向くとほとんど落ちない(のぼりはしない)
+        player.velocity.y = THREE.MathUtils.clamp(lookDirection.y * 9 - 1.2, -9, -0.4);
+        player.fallFrom = camera.position.y - player.eye; // 滑空したぶんは落下ダメージにならない
+        if (Math.random() < delta * 8) spawnParticles(camera.position.clone().add(new THREE.Vector3(0, -0.4, 0)), 0xffffff, 1, 0.8);
+      } else if (onLadder) {
         // はしご: 前かスペースで登り、離すとゆっくり下りる
         player.velocity.y = keys.forward || keys.jump ? 3 : -1.5;
       } else if (inLava) {
@@ -16329,8 +16704,16 @@
         if (player.velocity.y < 0) {
           // 足を下のブロックの上面にそろえる
           const feetY = camera.position.y - player.eye;
-          camera.position.y = Math.floor(feetY + 0.5) + 0.5 + player.eye;
-          if (playerCollides()) camera.position.y = oldY;
+          const mid = Math.floor(feetY + 0.5); // 半ブロックの上面の高さ
+          let landed = false;
+          if (feetY < mid) { // 半ブロック・階段の低い段の上に立つ
+            camera.position.y = mid + player.eye;
+            landed = !playerCollides();
+          }
+          if (!landed) {
+            camera.position.y = mid + 0.5 + player.eye;
+            if (playerCollides()) camera.position.y = oldY;
+          }
           player.onGround = true;
         } else {
           camera.position.y = oldY; // 頭をぶつけた
@@ -16339,6 +16722,7 @@
         break;
       }
 
+      if (player.onGround || inWater || onLadder) player.airJumpUsed = false;
       // 落下ダメージ: 3マスより高いところから落ちると、1マスにつきハート半分
       const feetY = camera.position.y - player.eye;
       if (!player.onGround && !onLadder && !inWater && !inWeb && !inLava) {
@@ -16346,7 +16730,7 @@
       } else {
         const fallen = player.fallFrom - feetY;
         const safeFall = 3 + effectLevel('jump'); // 跳躍のポーションを飲むと、少し高くても平気
-        if (player.onGround && fallen > safeFall) {
+        if (player.onGround && fallen > safeFall && armorSetName() !== 'diamond') {
           damagePlayer(Math.round(fallen - safeFall));
           spawnParticles(new THREE.Vector3(camera.position.x, feetY + 0.1, camera.position.z), 0xcccccc, 10, 3);
         }
@@ -16354,7 +16738,10 @@
       }
 
       // 奈落落下時
-      if (camera.position.y < BEDROCK_Y - 15) {
+      if (IS_CREATIVE && camera.position.y < BEDROCK_Y - 10) { // クリエイティブは落ちても死なない: 地面にもどす
+        placePlayerOnGround(camera.position.x, camera.position.z);
+        player.velocity.y = 0;
+      } else if (camera.position.y < BEDROCK_Y - 15) {
         damagePlayer(inSky() ? 999 : 20); // 天空の島から落ちたら、助からない
       }
     }
@@ -16519,7 +16906,7 @@
         else recoverVillages();
       }
       daylight = daylightAt(timeOfDay);
-      updateBloodMoon();
+      if (!IS_CREATIVE) updateBloodMoon();
 
       updateCloudSea(delta);
 
@@ -16684,8 +17071,7 @@
         updateCircuits(delta);
         updatePets(delta);
         updateAtmosphere(delta);
-        updateBossTrigger();
-        updateLairTrigger();
+        if (!IS_CREATIVE) { updateBossTrigger(); updateLairTrigger(); }
         updateBossEffects(delta);
         updateMap(delta);
         updateDroppedItems(delta);
@@ -17111,7 +17497,7 @@
       ['🧱 ブロック', def => def.kind === 'block'],
       ['🔩 材料', def => def.kind === 'material'],
       ['🍖 食べ物', def => def.kind === 'food'],
-      ['⚔️ 武器と防具', def => def.kind === 'sword' || def.kind === 'armor'],
+      ['⚔️ 武器と防具', def => def.kind === 'sword' || def.kind === 'armor' || def.kind === 'wand' || def.kind === 'wings'],
       ['🧰 道具', def => ['pickaxe', 'hoe', 'bow', 'shield', 'bucket', 'bag', 'igniter', 'bottle', 'seeds', 'book', 'eye', 'pearl', 'tmap'].includes(def.kind)],
       ['🧪 ポーション', def => def.kind === 'potion']
     ];
@@ -17398,6 +17784,7 @@
           detail = info
             ? `📅 ${info.day} 日目　⏱️ ${formatDuration(info.play)}　${info.where}　🗺️ ${info.size}×${info.size}${info.cleared ? '　🐲クリア' : ''}${info.king ? '　👑' : ''}<br>💾 ${new Date(info.savedAt).toLocaleString('ja-JP')}`
             : 'まだセーブしていない、新しいワールド';
+          if (worldsMeta.modes[n] === 'creative') detail = `🎨 クリエイティブ　${detail}`;
           buttons = `${current
             ? '<button class="btn-sub btn-play" data-act="continue">▶ このワールドであそぶ</button>'
             : `<button class="btn-sub btn-play" data-act="play" data-slot="${n}">▶ あそぶ</button>`}
@@ -17405,7 +17792,8 @@
             <button class="btn-sub btn-danger" data-act="delete" data-slot="${n}">🗑️ 消す</button>`;
         } else {
           detail = '（からっぽ）';
-          buttons = `<button class="btn-sub" data-act="create" data-slot="${n}">🆕 新しいワールドを作る</button>`;
+          buttons = `<button class="btn-sub" data-act="create" data-slot="${n}">🆕 新しいワールドを作る</button>
+            <button class="btn-sub" data-act="create-creative" data-slot="${n}">🎨 クリエイティブで作る</button>`;
         }
         rows.push(`<div class="world-row${current ? ' current' : ''}${info || current ? '' : ' empty'}">
           <div class="world-info"><div class="world-name">${n}. ${info || current ? name : '空きスロット'}${current ? '　<span style="color:#55ff55;font-size:13px">← いまのワールド</span>' : ''}</div>
@@ -17457,10 +17845,13 @@
         closeWorlds();
       } else if (act === 'play') {
         switchWorld(n);
-      } else if (act === 'create') {
-        const name = prompt('新しいワールドの名前は？', `ワールド ${n}`);
+      } else if (act === 'create' || act === 'create-creative') {
+        const creative = act === 'create-creative';
+        const name = prompt(creative ? '新しいクリエイティブワールドの名前は？（ブロック使い放題・空を飛べる・敵が出ない）' : '新しいワールドの名前は？', creative ? `つくるワールド ${n}` : `ワールド ${n}`);
         if (name === null) return;
         worldsMeta.names[n] = name.trim().slice(0, 24) || `ワールド ${n}`;
+        if (creative) worldsMeta.modes[n] = 'creative';
+        else delete worldsMeta.modes[n];
         switchWorld(n);
       } else if (act === 'rename') {
         const name = prompt('ワールドの名前を変える', worldName(n));
@@ -17481,6 +17872,7 @@
           // 保存場所が使えないときは何もしない
         }
         delete worldsMeta.names[n];
+        delete worldsMeta.modes[n];
         storeWorldsMeta();
         if (current) {
           saveDisabled = true;
@@ -17750,6 +18142,10 @@
         get rematch() { return rematch; },
         renderCodexBosses: () => renderBossesTab()
       };
+      // 2026-12-05 追加のテスト用フック
+      Object.assign(window.game, {
+        BLOCKS, keys, IS_CREATIVE, hasGlider, castWand, cycleWandSpell, updateFireballs, WAND_SPELLS, spendXp, totalXp, fireballs, healPlayer, placeHeldBlock, targetPlaceCell, lookDirection, get selectedSlot() { return selectedSlot; }, getEyeInfo: () => ({ eye: player.eye })
+      });
     }
 
     animate();
