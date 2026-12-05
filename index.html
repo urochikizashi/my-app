@@ -141,6 +141,18 @@
       font-size: 15px;
       text-shadow: 0 0 3px #000;
     }
+    #glide-hud {
+      position: absolute;
+      bottom: 130px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      font-size: 16px;
+      color: #fff;
+      text-shadow: 0 0 4px #000;
+      pointer-events: none;
+    }
+    #glide-hud[hidden] { display: none; }
     /* 水の中にいるときに画面を青くする */
     #water-overlay {
       position: absolute;
@@ -1038,6 +1050,7 @@
 
   <div id="water-overlay"></div>
   <div id="air-bar" hidden></div>
+  <div id="glide-hud" hidden>🪽 滑空中（スペース長押し・見ている向きに進む。下を向くと速く、上を向くとゆっくり）</div>
   <div id="health-bar"></div>
 
   <div id="info-panel">
@@ -6537,6 +6550,14 @@
       maxAir: 10,
       drownTimer: 0
     };
+
+    const GLIDE_SPEED = 10;
+    const glideHud = document.getElementById('glide-hud');
+    // グライダー(つばさ)を持ち物に持っているか
+    function hasGlider() {
+      for (let i = 0; i < usableSlots(); i++) if (inventory[i] && inventory[i].id === 'glider') return true;
+      return false;
+    }
 
     /* --- Collision (当たり判定) --- */
     // ブロック n は n-0.5 〜 n+0.5 の範囲を占める（見た目と当たり判定をそろえる）
@@ -12483,6 +12504,7 @@
       diamond: { name: 'ダイヤのそろい', desc: '落下ダメージなし' },
       king: { name: '天空王のそろい', desc: '空中でもう 1 回ジャンプできる（2 段ジャンプ）' }
     };
+    ITEMS.glider = { name: 'グライダー（つばさ）', kind: 'wings', color: '#e8f0ff', emoji: '🪽', stack: 1 };
     ITEMS.magic_wand = { name: '魔法の杖', kind: 'wand', color: '#c08aff', emoji: '🪄', stack: 1, durability: 400 };
     ITEMS.planks_stairs = { name: '木の階段', kind: 'block', block: STAIR_BASE, stairItem: true, color: '#b8894f', emoji: '🪜' };
     ITEMS.stone_stairs = { name: '石の階段', kind: 'block', block: STAIR_BASE + 4, stairItem: true, color: '#808080', emoji: '🪜' };
@@ -12848,6 +12870,7 @@
       ...BED_COLORS.map(c => shaped(`${c.key}_bed`, 1, ['WWW', 'PPP'], { W: `wool_${c.key}`, P: 'planks' })),
       // 羊毛は染料で色を変えられる(白い羊毛 + 染料)
       ...['red', 'yellow', 'blue', 'green', 'black'].map(k => shapeless(`wool_${k}`, 1, ['wool_white', `${k}_dye`])),
+      shaped('glider', 1, ['FKF', 'FXF', 'F.F'], { F: 'feather', K: 'stick', X: 'string' }),
       shaped('magic_wand', 1, ['..D', '.K.', 'K..'], { D: 'diamond', K: 'stick' }),
       shaped('planks_stairs', 4, ['P..', 'PP.', 'PPP'], { P: 'planks' }),
       shaped('stone_stairs', 4, ['S..', 'SS.', 'SSS'], { S: 'stone' }),
@@ -16558,6 +16581,18 @@
         horizontalMovement = moveDir.multiplyScalar(player.speed * speedFactor * delta);
       }
 
+      // グライダー(つばさ): 空中で落ちているあいだスペースを押し続けると、見ている向きに滑空する
+      player.gliding = hasGlider() && keys.jump && !player.onGround && !inWater && !inLava && !inWeb && !onLadder && !riding &&
+        (player.gliding || player.velocity.y < -1);
+      if (player.gliding) {
+        camera.getWorldDirection(lookDirection);
+        const flat = Math.hypot(lookDirection.x, lookDirection.z) || 1;
+        const glideSpeed = GLIDE_SPEED * (1 + Math.max(0, -lookDirection.y) * 0.5) * (lookDirection.y > 0.3 ? 0.7 : 1);
+        horizontalMovement.x += (lookDirection.x / flat) * glideSpeed * delta;
+        horizontalMovement.z += (lookDirection.z / flat) * glideSpeed * delta;
+      }
+      glideHud.hidden = !player.gliding;
+
       // ノックバック（攻撃を受けると吹き飛ばされ、すぐ減速する）
       horizontalMovement.x += player.velocity.x * delta;
       horizontalMovement.z += player.velocity.z * delta;
@@ -16578,7 +16613,12 @@
       player.edgeWarned = atEdge;
 
       // 重力 & 垂直移動（速く落ちても床をすり抜けないように、小さく分けて動かす）
-      if (onLadder) {
+      if (player.gliding) {
+        // 下を向くと速く落ち、上を向くとほとんど落ちない(のぼりはしない)
+        player.velocity.y = THREE.MathUtils.clamp(lookDirection.y * 9 - 1.2, -9, -0.4);
+        player.fallFrom = camera.position.y - player.eye; // 滑空したぶんは落下ダメージにならない
+        if (Math.random() < delta * 8) spawnParticles(camera.position.clone().add(new THREE.Vector3(0, -0.4, 0)), 0xffffff, 1, 0.8);
+      } else if (onLadder) {
         // はしご: 前かスペースで登り、離すとゆっくり下りる
         player.velocity.y = keys.forward || keys.jump ? 3 : -1.5;
       } else if (inLava) {
@@ -17393,7 +17433,7 @@
       ['🧱 ブロック', def => def.kind === 'block'],
       ['🔩 材料', def => def.kind === 'material'],
       ['🍖 食べ物', def => def.kind === 'food'],
-      ['⚔️ 武器と防具', def => def.kind === 'sword' || def.kind === 'armor' || def.kind === 'wand'],
+      ['⚔️ 武器と防具', def => def.kind === 'sword' || def.kind === 'armor' || def.kind === 'wand' || def.kind === 'wings'],
       ['🧰 道具', def => ['pickaxe', 'hoe', 'bow', 'shield', 'bucket', 'bag', 'igniter', 'bottle', 'seeds', 'book', 'eye', 'pearl', 'tmap'].includes(def.kind)],
       ['🧪 ポーション', def => def.kind === 'potion']
     ];
@@ -18034,7 +18074,7 @@
       };
       // 2026-12-05 追加のテスト用フック
       Object.assign(window.game, {
-        BLOCKS, keys, castWand, cycleWandSpell, updateFireballs, WAND_SPELLS, spendXp, totalXp, fireballs, healPlayer, placeHeldBlock, targetPlaceCell, lookDirection, get selectedSlot() { return selectedSlot; }, getEyeInfo: () => ({ eye: player.eye })
+        BLOCKS, keys, hasGlider, castWand, cycleWandSpell, updateFireballs, WAND_SPELLS, spendXp, totalXp, fireballs, healPlayer, placeHeldBlock, targetPlaceCell, lookDirection, get selectedSlot() { return selectedSlot; }, getEyeInfo: () => ({ eye: player.eye })
       });
     }
 
