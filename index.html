@@ -4047,8 +4047,8 @@
     const LOOT = {
       cabin: [['bread', 0.7, 1, 3], ['apple', 0.7, 1, 3], ['seeds', 0.6, 1, 4], ['planks', 0.6, 3, 8],
               ['coal', 0.5, 1, 4], ['iron', 0.4, 1, 3], ['wood_pickaxe', 0.3, 1, 1], ['bucket', 0.15, 1, 1]],
-      well:  [['iron', 0.6, 1, 3], ['gold', 0.3, 1, 2], ['bucket', 0.25, 1, 1], ['apple', 0.5, 1, 2]],
-      ruin:  [['string', 0.7, 1, 4], ['rotten_meat', 0.6, 1, 3], ['coal', 0.6, 1, 5], ['iron', 0.5, 1, 4],
+      well:  [['treasure_map', 0.25, 1, 1], ['iron', 0.6, 1, 3], ['gold', 0.3, 1, 2], ['bucket', 0.25, 1, 1], ['apple', 0.5, 1, 2]],
+      ruin:  [['treasure_map', 0.25, 1, 1], ['string', 0.7, 1, 4], ['rotten_meat', 0.6, 1, 3], ['coal', 0.6, 1, 5], ['iron', 0.5, 1, 4],
               ['wood_sword', 0.3, 1, 1], ['stone_pickaxe', 0.25, 1, 1], ['apple', 0.4, 1, 2]],
       pyramid: [['gold', 0.8, 2, 6], ['iron', 0.7, 2, 6], ['diamond', 0.25, 1, 2], ['golden_apple', 0.2, 1, 1],
                 ['iron_armor', 0.2, 1, 1], ['arrow', 0.5, 3, 8], ['bow', 0.25, 1, 1], ['tnt', 0.3, 1, 2]],
@@ -4061,7 +4061,7 @@
                 ['diamond_pickaxe', 0.12, 1, 1], ['bow', 0.3, 1, 1], ['arrow', 0.5, 4, 10], ['ancient_glyph', 0.5, 2, 4]],
       ancientSecret: [['diamond', 0.9, 2, 5], ['gold', 0.8, 4, 10], ['golden_apple', 0.6, 1, 2], ['diamond_pickaxe', 0.3, 1, 1],
                       ['diamond_sword', 0.25, 1, 1], ['diamond_armor', 0.15, 1, 1]],
-      mineshaft: [['coal', 0.8, 3, 8], ['iron', 0.7, 2, 6], ['gold', 0.35, 1, 3], ['bread', 0.5, 1, 3], ['torch', 0.6, 4, 10],
+      mineshaft: [['treasure_map', 0.3, 1, 1], ['coal', 0.8, 3, 8], ['iron', 0.7, 2, 6], ['gold', 0.35, 1, 3], ['bread', 0.5, 1, 3], ['torch', 0.6, 4, 10],
                   ['ladder', 0.4, 3, 8], ['stone_pickaxe', 0.3, 1, 1], ['iron_pickaxe', 0.15, 1, 1], ['diamond', 0.1, 1, 2]],
       // 異世界の建物
       fortress: [['gold', 0.8, 2, 6], ['iron', 0.6, 2, 5], ['diamond', 0.4, 1, 3], ['golden_apple', 0.3, 1, 1], ['obsidian', 0.4, 2, 4],
@@ -4072,12 +4072,12 @@
                         ['diamond_armor', 0.3, 1, 1], ['diamond_pickaxe', 0.3, 1, 1]],
       ruinedPortal: [['obsidian', 0.95, 3, 7], ['flint_and_steel', 0.6, 1, 1], ['gold', 0.6, 2, 6], ['golden_apple', 0.25, 1, 1],
                      ['iron', 0.5, 1, 4], ['magma_cream', 0.25, 1, 1]],
-      village: [['bread', 0.8, 2, 5], ['emerald', 0.7, 1, 4], ['iron', 0.6, 2, 5], ['apple', 0.5, 1, 3], ['iron_pickaxe', 0.2, 1, 1],
+      village: [['treasure_map', 0.25, 1, 1], ['bread', 0.8, 2, 5], ['emerald', 0.7, 1, 4], ['iron', 0.6, 2, 5], ['apple', 0.5, 1, 3], ['iron_pickaxe', 0.2, 1, 1],
                 ['iron_sword', 0.2, 1, 1], ['shield', 0.15, 1, 1], ['coal', 0.5, 2, 6]],
       altar: [['diamond', 0.6, 1, 3], ['golden_apple', 0.5, 1, 2], ['ender_pearl', 0.5, 1, 3], ['star_shard', 0.4, 1, 2],
               ['iron', 0.7, 2, 6], ['bread', 0.6, 2, 4], ['obsidian', 0.4, 2, 5]],
       // 海の沈没船
-      shipwreck: [['bread', 0.7, 2, 4], ['dried_kelp', 0.6, 3, 8], ['iron', 0.6, 2, 6], ['coal', 0.5, 3, 8], ['emerald', 0.4, 1, 3],
+      shipwreck: [['treasure_map', 0.5, 1, 1], ['bread', 0.7, 2, 4], ['dried_kelp', 0.6, 3, 8], ['iron', 0.6, 2, 6], ['coal', 0.5, 3, 8], ['emerald', 0.4, 1, 3],
                   ['potion_water', 0.45, 1, 2], ['bow', 0.2, 1, 1], ['arrow', 0.4, 4, 10], ['iron_sword', 0.15, 1, 1]],
       shipwreckTreasure: [['gold', 0.9, 3, 9], ['emerald', 0.8, 2, 6], ['diamond', 0.5, 1, 3], ['golden_apple', 0.35, 1, 2],
                           ['potion_water', 0.6, 1, 2], ['iron_armor', 0.15, 1, 1], ['diamond_pickaxe', 0.08, 1, 1]],
@@ -7351,6 +7351,79 @@
       setMobColor(mob, mob.tint);
     }
 
+    /* --- 宝の地図 --- */
+    // チェストから出る「宝の地図」を右クリックで読むと、近く(50〜110 マス)の地面の下に宝箱がうまり、
+    // 全体マップ(M)に ❌ が出る(地図は 1 まい使いきり)。右クリックをもう一度すると、方角と距離を教えてくれる。
+    // 近づくと(12 マス以内)地面から光の粒が出る。掘ると宝箱が出てくる。あけると宝（ダイヤ・エメラルドなど）。
+    // 宝は同時に 1 つまで。`treasure = { x, y, z }`（セーブする。無ければ null）。表の世界だけ。
+    let treasure = null;
+    const TREASURE_LOOT = [
+      ['diamond', 1, 2, 5], ['emerald', 1, 4, 9], ['gold', 1, 6, 14], ['golden_apple', 0.8, 1, 3],
+      ['iron', 0.9, 6, 12], ['enchanted_book', 0.35, 1, 1], ['potion_healing', 0.5, 1, 2], ['ender_pearl', 0.4, 1, 3]
+    ];
+
+    function directionWord(dx, dz) {
+      const a = Math.atan2(dz, dx) * 180 / Math.PI; // 0: 東  90: 南（マップの下）
+      const names = ['東', '南東', '南', '南西', '西', '北西', '北', '北東'];
+      return names[((Math.round(a / 45) % 8) + 8) % 8];
+    }
+
+    function readTreasureMap() {
+      if (currentDim !== OVERWORLD) return showToast('🗺️ この地図は表の世界でしか使えない');
+      const px = Math.round(camera.position.x);
+      const pz = Math.round(camera.position.z);
+      if (treasure) {
+        const dx = treasure.x - px;
+        const dz = treasure.z - pz;
+        const d = Math.round(Math.hypot(dx, dz));
+        return showToast(`🗺️ 宝は ${directionWord(dx, dz)} へ約 ${d}m（マップ M の ❌ も見てね。地面の下にうまっている）`);
+      }
+      for (let attempt = 0; attempt < 60; attempt++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 50 + Math.random() * 60;
+        const x = Math.round(px + Math.cos(a) * r);
+        const z = Math.round(pz + Math.sin(a) * r);
+        if (!isInsideWorld(x, z)) continue;
+        if (villageIndexAt(x, z, 6) >= 0 || biomeAt(x, z) === 'ocean') continue;
+        const gy = Math.round(findGroundY(x, z) - 0.5); // いちばん上のブロックの高さ
+        if (gy < WATER_LEVEL + 1 || isWaterAt(x, gy + 1, z) || getBlock(x, gy, z) === 0) continue;
+        const y = gy - 3;
+        if (y <= BEDROCK_Y + 3) continue;
+        replaceBlock(x, y, z, STORAGE_CHEST);
+        const items = [];
+        TREASURE_LOOT.forEach(([id, chance, lo, hi]) => {
+          if (Math.random() < chance) items.push({ id, count: rand(lo, hi) });
+        });
+        const slots = new Array(CHEST_SIZE).fill(null);
+        items.forEach((item, i) => { if (i < CHEST_SIZE) slots[i] = item; });
+        storageChests.set(blockKey(x, y, z), slots);
+        treasure = { x, y, z };
+        consumeHeldItem();
+        const dx = x - px;
+        const dz = z - pz;
+        showToast(`🗺️ 地図を読んだ！ 宝は ${directionWord(dx, dz)} へ約 ${Math.round(Math.hypot(dx, dz))}m の地面の下。マップ(M)に ❌ がついた`);
+        playSound('ore');
+        return;
+      }
+      showToast('🗺️ 地図がよめない… 少し場所を変えて、もう一度ためしてみよう');
+    }
+
+    let treasureTimer = 0;
+    function updateTreasure(delta) {
+      if (!treasure || currentDim !== OVERWORLD) return;
+      treasureTimer -= delta;
+      if (treasureTimer > 0) return;
+      treasureTimer = 0.5;
+      if (getBlock(treasure.x, treasure.y, treasure.z) !== STORAGE_CHEST) {
+        treasure = null;
+        stats.treasuresFound = (stats.treasuresFound || 0) + 1;
+        showToast('💰 宝箱を見つけた！ （宝の地図の宝を手に入れた）');
+        return;
+      }
+      const d = Math.hypot(treasure.x - camera.position.x, treasure.z - camera.position.z);
+      if (d < 12) spawnParticles(new THREE.Vector3(treasure.x, findGroundY(treasure.x, treasure.z) + 0.6, treasure.z), 0xffd24a, 4, 1.5);
+    }
+
     /* --- 中ボス (名前つきの強い敵) --- */
     // 夜の地上と地下で、ふつうの敵がたまに「名前つき・大きい・強い」中ボスになって出る（同時に 1 体まで）。
     // 新しい種類の敵ではなく、いまいる敵(`mob.elite = ELITE_KINDS の中身`)を強くしたもの。
@@ -7423,6 +7496,7 @@
         giveOrDrop(id, n);
         return `${ITEMS[id].emoji}${ITEMS[id].name}×${n}`;
       });
+      if (Math.random() < 0.5) giveOrDrop('treasure_map', 1);
       showToast(`🏆 ${mob.elite.name}をたおした！ ${notes.join(' ')}`);
       spawnParticles(mob.group.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xffd24a, 40, 6);
     }
@@ -8717,6 +8791,7 @@
     }
 
     function updateMobs(delta) {
+      updateTreasure(delta);
       updateSpawning(delta);
       updateSpawners(delta);
 
@@ -11015,6 +11090,7 @@
         if (t && t.id === SKY_FRAME_EYE) return showToast('🧿 ここにはもう目がはまっている');
         return throwSkyEye();
       }
+      if (item.kind === 'tmap') return readTreasureMap();
       if (item.kind === 'pearl') return throwPearl();
 
       // 小麦を持って動物を右クリックすると、えさをあげられる
@@ -11393,6 +11469,7 @@
       // 大洞窟のもの
       dripstone: { name: '鍾乳石', kind: 'block', block: DRIPSTONE, color: '#9a8c7c', emoji: '🪨' },
       amethyst_shard: { name: '紫水晶のかけら', kind: 'material', color: '#a86ae8', emoji: '🔮' },
+      treasure_map: { name: '宝の地図', kind: 'tmap', color: '#d8b878', emoji: '🗺️' },
       abyss_stone: { name: '深淵の石', kind: 'block', block: ABYSS_STONE, color: '#2a2438', emoji: '⬛' },
       glow_mushroom: { name: '光るキノコ', kind: 'block', block: GLOW_MUSHROOM, color: '#3ad8c8', emoji: '🍄' },
       mushroom_stem: { name: 'キノコの柄', kind: 'block', block: MUSH_STEM, color: '#d8d0e0', emoji: '🤍' },
@@ -15088,6 +15165,10 @@
         const [sx, sy] = toMap(site.x, site.z);
         drawEmoji(worldMapCtx, siteIcon(site), sx, sy, 22);
       });
+      if (treasure && home) {
+        const [tx, ty] = toMap(treasure.x, treasure.z);
+        drawEmoji(worldMapCtx, '❌', tx, ty, 26);
+      }
       const [px, py] = toMap(camera.position.x, camera.position.z);
       drawPlayerArrow(worldMapCtx, px, py, 11);
     }
@@ -16018,7 +16099,7 @@
       ['🔩 材料', def => def.kind === 'material'],
       ['🍖 食べ物', def => def.kind === 'food'],
       ['⚔️ 武器と防具', def => def.kind === 'sword' || def.kind === 'armor'],
-      ['🧰 道具', def => ['pickaxe', 'hoe', 'bow', 'shield', 'bucket', 'bag', 'igniter', 'bottle', 'seeds', 'book', 'eye', 'pearl'].includes(def.kind)],
+      ['🧰 道具', def => ['pickaxe', 'hoe', 'bow', 'shield', 'bucket', 'bag', 'igniter', 'bottle', 'seeds', 'book', 'eye', 'pearl', 'tmap'].includes(def.kind)],
       ['🧪 ポーション', def => def.kind === 'potion']
     ];
     function renderItemsTab() {
@@ -16147,6 +16228,7 @@
         lairsDefeated,       // すみかのボス（古いセーブには無い＝まだ倒していない）
         lairChestsLooted,
         stats,               // 記録と実績（古いセーブには無い＝0 から数える）
+        treasure,            // 宝の地図の宝（無ければ null）
         dayCount,            // 何日目か（赤い月の周期。古いセーブには無い＝1 日目から）
         bloodMoon,
         villages: villageState.map(v => v.pop), // 村ごとに住んでいる人数（古いセーブには無い＝みんないる）
@@ -16201,6 +16283,7 @@
       lairChestsLooted = data.lairChestsLooted || {};
       stats = { ...defaultStats(), ...(data.stats || {}) };
       dayCount = data.dayCount || 1;
+      treasure = data.treasure && Number.isFinite(data.treasure.x) ? data.treasure : null;
       if (data.bloodMoon) bloodMoon = { active: false, failed: false, kills: 0, warned: false, ...data.bloodMoon };
       if (data.rematch && data.rematch.defeated) rematch = { defeated: { ...data.rematch.defeated } };
       if (Array.isArray(data.villages)) {
@@ -16555,7 +16638,7 @@
         caverns,
         ravines,
         isWaterAt,
-        spawnSurfaceMob, makeElite, maybeElite, onEliteDefeated, travelToAbyss, travelHomeFromAbyss, inAbyss, ABYSS_RIFT, keys, raid, startRaid, updateRaid, endRaid, villages, villageState,
+        spawnSurfaceMob, makeElite, maybeElite, onEliteDefeated, readTreasureMap, updateTreasure, getTreasure: () => treasure, travelToAbyss, travelHomeFromAbyss, inAbyss, ABYSS_RIFT, keys, raid, startRaid, updateRaid, endRaid, villages, villageState,
         spawnUndergroundMob,
         spawnMob(type, x, y, z, size = 1) {
           const mob = createMob(type, x, y, z, size);
@@ -16579,7 +16662,7 @@
         updateSpawning,
         damagePlayer,
         desiredMobCount,
-        spawnSurfaceMob, makeElite, maybeElite, onEliteDefeated, travelToAbyss, travelHomeFromAbyss, inAbyss, ABYSS_RIFT, keys, raid, startRaid, updateRaid, endRaid, villages, villageState,
+        spawnSurfaceMob, makeElite, maybeElite, onEliteDefeated, readTreasureMap, updateTreasure, getTreasure: () => treasure, travelToAbyss, travelHomeFromAbyss, inAbyss, ABYSS_RIFT, keys, raid, startRaid, updateRaid, endRaid, villages, villageState,
         ACHIEVEMENTS,
         checkAchievements,
         openCodex,
