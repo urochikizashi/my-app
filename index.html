@@ -4878,7 +4878,7 @@
         key: 'sky_king', type: 'sky_king', emoji: '👑',
         hint: '天空の城の天守の 3 階（玉座の間）',
         loot: [['diamond', 24], ['emerald', 32], ['star_shard', 6], ['golden_apple', 8]],
-        specials: [['king_sword', { sharpness: 5 }], ['king_armor', { protection: 4 }], ['enchanted_book', { life_steal: 2 }]]
+        specials: [['king_sword', { sharpness: 5 }], ['king_armor', { protection: 4 }], ['king_helmet', { protection: 3 }], ['king_leggings', { protection: 3 }], ['king_boots', { protection: 3 }], ['enchanted_book', { life_steal: 2 }]]
       }
     };
     const bossLairs = [];        // { key, dim, x, y, z, half, height, chest }
@@ -6635,7 +6635,7 @@
       // 防具を持っていればダメージが減る。盾で守っていればさらに減る
       const protection = armorProtection();
       let reduced = Math.max(1, Math.round(amount * (1 - protection)));
-      if (protection > 0) wearItem(bestArmorIndex()); // よろいはダメージを受けるとへる
+      if (protection > 0) equippedArmorList().forEach(i => wearItem(i)); // 防具はダメージを受けるとへる
       if (isBlocking()) {
         reduced = Math.floor(reduced * 0.2);
         playSound('hit');
@@ -9906,7 +9906,7 @@
       mummy: { items: [['pharaoh_crown', 1], ['diamond', 12], ['emerald', 20]], book: { protection: 6 } },
       nether_dragon: { items: [['dragon_blade', 1], ['diamond', 20], ['golden_apple', 6]], book: { sharpness: 7 } },
       elder_guardian: { items: [['abyss_trident', 1, { loyalty: 3, channeling: 1, impaling: 5 }], ['diamond', 14], ['heart_of_sea', 3]], book: { impaling: 7 } },
-      sky_king: { items: [['radiant_blade', 1, { sharpness: 7, life_steal: 1 }], ['diamond', 24], ['star_shard', 8]], book: { thunder: 3 } }
+      sky_king: { items: [['radiant_blade', 1, { sharpness: 7, life_steal: 1 }], ['king_helmet', 1], ['king_leggings', 1], ['king_boots', 1], ['diamond', 24], ['star_shard', 8]], book: { thunder: 3 } }
     };
     let rematch = { defeated: {} };
     const rematchOpen = () => !!lairsDefeated.sky_dragon;
@@ -12207,6 +12207,15 @@
             player.onGround = false;
             playSound('jump');
           }
+          else if (!e.repeat && !player.onGround && player.health > 0 && !player.inWater && !riding &&
+                   armorSetName() === 'king' && !player.airJumpUsed) {
+            // 天空王のそろい: 空中でもう 1 回ジャンプできる
+            player.airJumpUsed = true;
+            player.velocity.y = player.jumpVelocity;
+            player.fallFrom = camera.position.y - player.eye; // 落ち始めからやりなおし
+            spawnParticles(new THREE.Vector3(camera.position.x, camera.position.y - player.eye, camera.position.z), 0x9ae8ff, 12, 3);
+            playSound('jump');
+          }
           keys.jump = true;
           break;
         case 'KeyE':
@@ -12365,8 +12374,8 @@
       queen_fang: { name: '女王のキバ', kind: 'sword', damage: 30, color: '#c8ff6a', emoji: '🗡️', stack: 1, durability: 1400 },
       pharaoh_mask: { name: 'ファラオの黄金のマスク', kind: 'armor', protection: 0.72, color: '#e0b83a', emoji: '🪬', stack: 1, durability: 1000 },
       dragon_sword: { name: 'ドラゴンの剣', kind: 'sword', damage: 40, color: '#ff7a1a', emoji: '⚔️', stack: 1, durability: 2000 },
-      iron_armor: { name: '鉄のよろい', kind: 'armor', protection: 0.3, color: '#d8d8d8', emoji: '🦺', stack: 1, durability: 200 },
-      diamond_armor: { name: 'ダイヤのよろい', kind: 'armor', protection: 0.5, color: '#44eedd', emoji: '🦺', stack: 1, durability: 500 },
+      iron_armor: { name: '鉄のよろい', kind: 'armor', slot: 'chest', set: 'iron', protection: 0.3, color: '#d8d8d8', emoji: '🦺', stack: 1, durability: 200 },
+      diamond_armor: { name: 'ダイヤのよろい', kind: 'armor', slot: 'chest', set: 'diamond', protection: 0.5, color: '#44eedd', emoji: '🦺', stack: 1, durability: 500 },
       hoe: { name: 'クワ', kind: 'hoe', color: '#a07449', emoji: '🔱', stack: 1, durability: 80 },
       bow: { name: '弓', kind: 'bow', color: '#8a6236', emoji: '🏹', stack: 1, durability: 200 },
       shield: { name: '盾', kind: 'shield', color: '#9a6a36', emoji: '🛡️', stack: 1, durability: 180 },
@@ -12435,7 +12444,7 @@
       king_sword: { name: '天空王の剣', kind: 'sword', damage: 72, color: '#9ae8ff', emoji: '🗡️', stack: 1, durability: 3500, legend: true },
       // 覚醒した天空の王だけが落とす
       radiant_blade: { name: '光の大王の剣', kind: 'sword', damage: 90, color: '#ffe27a', emoji: '🗡️', stack: 1, durability: 4000, legend: true },
-      king_armor: { name: '天空王のよろい', kind: 'armor', protection: 0.82, color: '#e0c050', emoji: '🥋', stack: 1, durability: 2000, legend: true }
+      king_armor: { name: '天空王のよろい', kind: 'armor', slot: 'chest', set: 'king', protection: 0.82, color: '#e0c050', emoji: '🥋', stack: 1, durability: 2000, legend: true }
     };
     // 色つきブロックと染料
     const COLOR_LIST = [
@@ -12458,6 +12467,22 @@
     });
 
     // 階段・半ブロック・フェンス・色つきガラス
+    // 防具は 4 つに分かれている(2026-12-05): かぶと head・よろい chest・すね当て legs・くつ feet。
+    // 持ち物にあるそれぞれのいちばん良いものが効き、ダメージ軽減は足し算(最大 85%)。slot が無い前からの防具は「よろい」あつかい。
+    // 4 つとも同じ set なら、その set の特別な力(SET_BONUSES)がつく
+    [['iron', '鉄', '#d8d8d8', 200, [0.08, 0.1, 0.06]], ['diamond', 'ダイヤ', '#44eedd', 500, [0.1, 0.14, 0.08]], ['king', '天空王', '#e0c050', 2000, [0.12, 0.16, 0.1]]].forEach(([set, label, color, dur, [h, l, b]]) => {
+      const legend = set === 'king';
+      ITEMS[`${set}_helmet`] = { name: `${label}のかぶと`, kind: 'armor', slot: 'head', set, protection: h, color, emoji: '🪖', stack: 1, durability: dur, ...(legend ? { legend } : {}) };
+      ITEMS[`${set}_leggings`] = { name: `${label}のすね当て`, kind: 'armor', slot: 'legs', set, protection: l, color, emoji: '👖', stack: 1, durability: dur, ...(legend ? { legend } : {}) };
+      ITEMS[`${set}_boots`] = { name: `${label}のくつ`, kind: 'armor', slot: 'feet', set, protection: b, color, emoji: '🥾', stack: 1, durability: dur, ...(legend ? { legend } : {}) };
+    });
+    const ARMOR_SLOTS = ['head', 'chest', 'legs', 'feet'];
+    const ARMOR_SLOT_NAMES = { head: 'かぶと', chest: 'よろい', legs: 'すね当て', feet: 'くつ' };
+    const SET_BONUSES = {
+      iron: { name: '鉄のそろい', desc: 'ダメージ -10%' },
+      diamond: { name: 'ダイヤのそろい', desc: '落下ダメージなし' },
+      king: { name: '天空王のそろい', desc: '空中でもう 1 回ジャンプできる（2 段ジャンプ）' }
+    };
     ITEMS.magic_wand = { name: '魔法の杖', kind: 'wand', color: '#c08aff', emoji: '🪄', stack: 1, durability: 400 };
     ITEMS.planks_stairs = { name: '木の階段', kind: 'block', block: STAIR_BASE, stairItem: true, color: '#b8894f', emoji: '🪜' };
     ITEMS.stone_stairs = { name: '石の階段', kind: 'block', block: STAIR_BASE + 4, stairItem: true, color: '#808080', emoji: '🪜' };
@@ -12623,7 +12648,26 @@
       return best;
     }
     const bestPickaxeIndex = () => bestIndexBy(def => (def.kind === 'pickaxe' ? def.tier : 0));
-    const bestArmorIndex = () => bestIndexBy(def => def.protection || 0);
+    // 4 つの場所(かぶと・よろい・すね当て・くつ)それぞれの、いちばん良い防具が持ち物の何番目か。無ければ -1
+    function equippedArmorIndexes() {
+      const best = { head: -1, chest: -1, legs: -1, feet: -1 };
+      const bestValue = { head: 0, chest: 0, legs: 0, feet: 0 };
+      for (let i = 0; i < usableSlots(); i++) {
+        const item = inventory[i];
+        const def = item && ITEMS[item.id];
+        if (!def || !def.protection) continue;
+        const slot = def.slot || 'chest';
+        if (def.protection > bestValue[slot]) { bestValue[slot] = def.protection; best[slot] = i; }
+      }
+      return best;
+    }
+    const equippedArmorList = () => Object.values(equippedArmorIndexes()).filter(i => i >= 0);
+    // 4 つとも同じ set なら、その名前(そうでなければ null)
+    function armorSetName() {
+      const idx = equippedArmorIndexes();
+      const sets = ARMOR_SLOTS.map(sl => (idx[sl] >= 0 ? ITEMS[inventory[idx[sl]].id].set || null : null));
+      return sets[0] && sets.every(x => x === sets[0]) ? sets[0] : null;
+    }
 
     // 空いている枠に、残り回数つきで道具を入れる（修理したときに使う）
     function giveTool(id, uses, ench = undefined) {
@@ -12716,22 +12760,20 @@
       return def && def.kind === 'pickaxe' ? def.tier : 0;
     }
 
-    function bestArmor() {
-      const i = bestArmorIndex();
-      return i < 0 ? null : ITEMS[inventory[i].id];
-    }
-
     function armorProtection() {
-      const armor = bestArmor();
-      if (!armor) return 0;
-      const item = inventory[bestArmorIndex()];
-      return Math.min(0.85, armor.protection + enchLevel(item, 'protection') * 0.04);
+      let total = 0;
+      equippedArmorList().forEach(i => {
+        total += ITEMS[inventory[i].id].protection + enchLevel(inventory[i], 'protection') * 0.04;
+      });
+      if (armorSetName() === 'iron') total += 0.1;
+      return Math.min(0.85, total);
     }
 
-    // 防具についている力（ダメージ軽減・火炎耐性）
+    // 防具についている力（ダメージ軽減・火炎耐性は足し算、そのほかは、いちばん強いもの）
     const armorEnch = key => {
-      const i = bestArmorIndex();
-      return i < 0 ? 0 : enchLevel(inventory[i], key);
+      const levels = equippedArmorList().map(i => enchLevel(inventory[i], key));
+      if (levels.length === 0) return 0;
+      return key === 'fire_protection' ? levels.reduce((a, b) => a + b, 0) : Math.max(...levels);
     };
 
     function heldPickaxeName() {
@@ -12787,6 +12829,12 @@
       shaped('diamond_sword', 1, ['D', 'D', 'K'], { D: 'diamond', K: 'stick' }),
       shaped('iron_armor', 1, ['I.I', 'IXI', 'III'], { I: 'iron', X: 'string' }),
       shaped('diamond_armor', 1, ['D.D', 'DXD', 'DDD'], { D: 'diamond', X: 'string' }),
+      shaped('iron_helmet', 1, ['III', 'I.I'], { I: 'iron' }),
+      shaped('iron_leggings', 1, ['III', 'I.I', 'I.I'], { I: 'iron' }),
+      shaped('iron_boots', 1, ['I.I', 'I.I'], { I: 'iron' }),
+      shaped('diamond_helmet', 1, ['DDD', 'D.D'], { D: 'diamond' }),
+      shaped('diamond_leggings', 1, ['DDD', 'D.D', 'D.D'], { D: 'diamond' }),
+      shaped('diamond_boots', 1, ['D.D', 'D.D'], { D: 'diamond' }),
       shaped('bow', 1, ['.KX', 'K.X', '.KX'], { K: 'stick', X: 'string' }),
       shaped('arrow', 4, ['S', 'K', 'L'], { S: 'stone', K: 'stick', L: 'leaves' }),
       shaped('arrow', 4, ['S', 'K', 'F'], { S: 'stone', K: 'stick', F: 'feather' }),
@@ -13528,11 +13576,15 @@
 
       const held = inventory[selectedSlot];
       playerHand.textContent = held ? ITEMS[held.id].emoji : '✊';
-      const armor = bestArmor();
+      const armorPct = Math.round(armorProtection() * 100);
+      const armorCount = equippedArmorList().length;
+      const setName = armorSetName();
+      const armorText = armorCount === 0 ? '防具なし'
+        : `ダメージ -${armorPct}%（${armorCount}/4${setName ? ` ${SET_BONUSES[setName].name}` : ''}）`;
       const pickaxe = heldPickaxeName();
       const pocket = pickaxe ? null : pocketPickaxe();
       const pickaxeText = pickaxe || (pocket ? `${pocket.name}（手に持つと使える）` : 'ツルハシなし');
-      gearDisplay.textContent = `🛡️ ${armor ? `${armor.name}（ダメージ -${Math.round(armor.protection * 100)}%）` : '防具なし'} ／ ⛏️ ${pickaxeText}${wandHudText()}`;
+      gearDisplay.textContent = `🛡️ ${armorText} ／ ⛏️ ${pickaxeText}${wandHudText()}`;
 
       if (inventoryOpen) refreshScreen();
     }
@@ -16568,6 +16620,7 @@
         break;
       }
 
+      if (player.onGround || inWater || onLadder) player.airJumpUsed = false;
       // 落下ダメージ: 3マスより高いところから落ちると、1マスにつきハート半分
       const feetY = camera.position.y - player.eye;
       if (!player.onGround && !onLadder && !inWater && !inWeb && !inLava) {
@@ -16575,7 +16628,7 @@
       } else {
         const fallen = player.fallFrom - feetY;
         const safeFall = 3 + effectLevel('jump'); // 跳躍のポーションを飲むと、少し高くても平気
-        if (player.onGround && fallen > safeFall) {
+        if (player.onGround && fallen > safeFall && armorSetName() !== 'diamond') {
           damagePlayer(Math.round(fallen - safeFall));
           spawnParticles(new THREE.Vector3(camera.position.x, feetY + 0.1, camera.position.z), 0xcccccc, 10, 3);
         }
