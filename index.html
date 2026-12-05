@@ -6801,6 +6801,41 @@
       return { group, head, legs };
     }
 
+    // オオカミ: 灰色の体と、とがった耳としっぽ。なかまになると赤い首輪がつく(collar)
+    function buildWolf() {
+      const group = new THREE.Group();
+      const fur = new THREE.MeshLambertMaterial({ color: 0xb8b8b8 });
+      const dark = new THREE.MeshLambertMaterial({ color: 0x8a8a8a });
+      const legs = buildFourLegs(group, [0.4, 0.4, 0.8], 0.55, 0xb8b8b8, [0.12, 0.4, 0.12], 0.2, [0.14, 0.28]);
+      const head = addBox(group, [0.38, 0.34, 0.34], fur, [0, 0.72, 0.5]);
+      addBox(group, [0.2, 0.16, 0.2], dark, [0, 0.66, 0.74]); // はな
+      addBox(group, [0.1, 0.14, 0.08], dark, [-0.12, 0.96, 0.46]); // 耳
+      addBox(group, [0.1, 0.14, 0.08], dark, [0.12, 0.96, 0.46]);
+      const tail = addBox(group, [0.1, 0.1, 0.4], fur, [0, 0.7, -0.55]);
+      tail.rotation.x = -0.5;
+      const collar = addBox(group, [0.42, 0.1, 0.1], new THREE.MeshLambertMaterial({ color: 0xd02020 }), [0, 0.6, 0.34]);
+      collar.visible = false;
+      return { group, head, legs, tail, collar };
+    }
+
+    // ネコ: 小さなトラねこ。しっぽが長い
+    function buildCat() {
+      const group = new THREE.Group();
+      const fur = new THREE.MeshLambertMaterial({ color: 0xe0a050 });
+      const dark = new THREE.MeshLambertMaterial({ color: 0x8a5a2a });
+      const legs = buildFourLegs(group, [0.26, 0.26, 0.55], 0.36, 0xe0a050, [0.07, 0.24, 0.07], 0.12, [0.09, 0.18]);
+      const head = addBox(group, [0.26, 0.24, 0.24], fur, [0, 0.5, 0.36]);
+      addBox(group, [0.06, 0.08, 0.05], dark, [-0.08, 0.68, 0.34]); // 耳
+      addBox(group, [0.06, 0.08, 0.05], dark, [0.08, 0.68, 0.34]);
+      addBox(group, [0.1, 0.06, 0.04], new THREE.MeshLambertMaterial({ color: 0xf0c0c0 }), [0, 0.46, 0.49]); // はな
+      addBox(group, [0.28, 0.05, 0.3], dark, [0, 0.5, 0]); // しま
+      const tail = addBox(group, [0.06, 0.06, 0.5], fur, [0, 0.45, -0.5]);
+      tail.rotation.x = -0.6;
+      const collar = addBox(group, [0.28, 0.06, 0.06], new THREE.MeshLambertMaterial({ color: 0x2060d0 }), [0, 0.4, 0.24]);
+      collar.visible = false;
+      return { group, head, legs, tail, collar };
+    }
+
     // コウモリ: 小さな体と、はばたく羽。地下をふわふわ飛ぶだけで、おそってこない
     function buildBat() {
       const group = new THREE.Group();
@@ -7301,10 +7336,21 @@
       pig: { name: 'ブタ', emoji: '🐷', ai: 'passive', passive: true, noBurn: true, health: 10, speed: 1.4, radius: 0.35, height: 1.0, sight: 10, drop: 'raw_meat', dropCount: [1, 2], build: buildPig },
       cow: { name: 'ウシ', emoji: '🐮', ai: 'passive', passive: true, noBurn: true, health: 12, speed: 1.2, radius: 0.4, height: 1.3, sight: 10, drop: 'raw_meat', dropCount: [2, 3], build: buildCow },
       chicken: { name: 'ニワトリ', emoji: '🐔', ai: 'passive', passive: true, noBurn: true, health: 6, speed: 1.6, radius: 0.25, height: 0.9, sight: 10, drop: 'feather', dropCount: [1, 2], build: buildChicken },
+      // ペット候補(野生のうちは歩き回るだけ。tameWith の食べ物をあげるとなかまになる。pet: true)
+      wolf: { name: 'オオカミ', emoji: '🐺', ai: 'pet', passive: true, pet: true, tameWith: 'bone', noBurn: true, health: 16, speed: 3.0, radius: 0.32, height: 0.85, sight: 16, damage: 4, build: buildWolf },
+      cat: { name: 'ネコ', emoji: '🐱', ai: 'pet', passive: true, pet: true, tameWith: 'raw_fish', noBurn: true, health: 10, speed: 3.0, radius: 0.22, height: 0.6, sight: 12, damage: 0, build: buildCat },
       // 村人（おそってこない。右クリックで交換。赤い月の夜は敵にねらわれる）
       villager: { name: '村人', emoji: '🧑‍🌾', ai: 'villager', passive: true, villager: true, noBurn: true, health: 20, speed: 1.3, radius: 0.3, height: 1.9, sight: 10, build: buildVillager }
     };
     const ANIMALS = ['pig', 'cow', 'chicken'];
+    // 地形ごとに出てくる動物(明るい草の上だけ)。[種類, 出やすさ]
+    const ANIMAL_BY_BIOME = {
+      plains: [['pig', 3], ['cow', 3], ['chicken', 3], ['cat', 1]],
+      forest: [['pig', 2], ['cow', 1], ['chicken', 2], ['wolf', 3]],
+      snow: [['pig', 1], ['cow', 1], ['wolf', 2]],
+      default: [['pig', 3], ['cow', 3], ['chicken', 3]]
+    };
+    const SOLO_ANIMALS = ['cat', 'fox'];
 
     // x, z は中心、y は足の高さ。size はスライムの大きさ（1: 大きい, 0.5: 小さい）
     function createMob(type, x, y, z, size = 1) {
@@ -7424,6 +7470,180 @@
       playSound('eat');
     }
 
+    /* --- Pets (ペット: オオカミ・ネコ) --- */
+    // 野生のオオカミ(骨)・ネコ(魚)に食べ物をあげるとなかまになる。
+    // オオカミは近くの敵とたたかう。ネコの近くではクリーパーが逃げていく(`catScare`)。
+    // なかまは `petRoster`(セーブする)で覚えていて、世界を移ったりいなくなったりしても `updatePets` が近くに呼びもどす。
+    // たおれても死なず、20 秒後にもどってくる。右クリック(食べ物なし)で「すわる / ついてくる」。
+    let petRoster = []; // { id, type, respawn }
+    let petTimer = 0;
+
+    // プレイヤーの近くの、立てる場所をさがす
+    function findSpotNearPlayer(minR, maxR) {
+      const feetCell = Math.floor(camera.position.y - player.eye + 0.5);
+      for (let attempt = 0; attempt < 24; attempt++) {
+        const angle = Math.random() * Math.PI * 2;
+        const r = minR + Math.random() * (maxR - minR);
+        const x = Math.round(camera.position.x + Math.cos(angle) * r);
+        const z = Math.round(camera.position.z + Math.sin(angle) * r);
+        if (!isInsideWorld(x, z)) continue;
+        for (let y = feetCell + 3; y >= feetCell - 5; y--) {
+          if (isSolid(x, y - 1, z) && !isSolid(x, y, z) && !isSolid(x, y + 1, z) && !FLUIDS[getBlock(x, y, z)] && !FLUIDS[getBlock(x, y - 1, z)]) return { x, y: y - 0.5, z };
+        }
+      }
+      return null;
+    }
+
+    function makeTamed(mob, id) {
+      mob.tamed = true;
+      mob.petId = id;
+      mob.aggro = false;
+      if (mob.collar) mob.collar.visible = true;
+    }
+
+    function tamePet(mob) {
+      const entry = { id: `${Date.now()}-${Math.floor(Math.random() * 1e6)}`, type: mob.type, respawn: 0 };
+      petRoster.push(entry);
+      makeTamed(mob, entry.id);
+      spawnParticles(mob.group.position.clone().add(new THREE.Vector3(0, mob.height + 0.3, 0)), 0xff77aa, 18, 3);
+      showToast(`${mob.def.emoji} ${mob.def.name}がなかまになった！ ${mob.type === 'wolf' ? 'いっしょに戦ってくれる' : 'クリーパーを追いはらってくれる'}（右クリックで すわる/ついてくる）`);
+      bumpStat('pets');
+    }
+
+    function usePetOn(mob, held) {
+      const food = mob.def.tameWith;
+      if (!mob.tamed) {
+        if (!held || held.id !== food) return showToast(`${mob.def.emoji} 野生の${mob.def.name}。${ITEMS[food].name}をあげると なかよくなれるかも`);
+        consumeHeldItem();
+        playSound('eat');
+        if (Math.random() < 0.45) tamePet(mob);
+        else {
+          spawnParticles(mob.group.position.clone().add(new THREE.Vector3(0, mob.height + 0.3, 0)), 0x888888, 8, 2);
+          showToast(`${mob.def.emoji} まだ なれていない…もう 1 回！`);
+        }
+        return;
+      }
+      if (held && held.id === food) {
+        if (mob.health >= mob.def.health) return showToast(`${mob.def.emoji} ${mob.def.name}は元気いっぱい`);
+        consumeHeldItem();
+        mob.health = Math.min(mob.def.health, mob.health + 8);
+        spawnParticles(mob.group.position.clone().add(new THREE.Vector3(0, mob.height + 0.3, 0)), 0xff77aa, 10, 2);
+        playSound('eat');
+        return;
+      }
+      mob.sitting = !mob.sitting;
+      showToast(mob.sitting ? `${mob.def.emoji} ${mob.def.name}は ここで待っている` : `${mob.def.emoji} ${mob.def.name}が ついてくる`);
+    }
+
+    // なかまが近くにいなければ(世界を移った・遠くに置いてきた・たおれた)、プレイヤーの近くに呼びもどす
+    function updatePets(delta) {
+      petTimer -= delta;
+      if (petTimer > 0) return;
+      petTimer = 1;
+      petRoster.forEach(entry => {
+        if (mobs.some(m => m.petId === entry.id)) return;
+        entry.respawn = (entry.respawn || 0) - 1;
+        if (entry.respawn > 0) return;
+        const spot = findSpotNearPlayer(2, 4);
+        if (!spot) return;
+        const mob = createMob(entry.type, spot.x, spot.y, spot.z);
+        makeTamed(mob, entry.id);
+        spawnParticles(new THREE.Vector3(spot.x, spot.y + 0.6, spot.z), 0xff77aa, 8, 2);
+      });
+    }
+
+    function teleportPetNear(mob) {
+      const spot = findSpotNearPlayer(2, 4);
+      if (!spot) return;
+      mob.group.position.set(spot.x, spot.y, spot.z);
+      mob.velocity.set(0, 0, 0);
+      mob.petTarget = null;
+    }
+
+    // ネコの近く(7 マス)のクリーパーは逃げる。逃げる向きを返す
+    function catScare(mob) {
+      const p = mob.group.position;
+      for (const cat of mobs) {
+        if (cat.type !== 'cat' || cat.health <= 0) continue;
+        const dx = p.x - cat.group.position.x;
+        const dz = p.z - cat.group.position.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 7 && Math.abs(p.y - cat.group.position.y) < 4) return { x: dx / (d || 1), z: dz / (d || 1), cat };
+      }
+      return null;
+    }
+
+    function petStrike(mob, target, damage) {
+      target.health -= damage;
+      target.hitFlashTimer = 0.2;
+      setMobColor(target, HIT_RED);
+      spawnParticles(target.group.position.clone().add(new THREE.Vector3(0, target.height * 0.6, 0)), 0xff2222, 8, 3);
+      playSound('hit');
+      const away = new THREE.Vector3(target.group.position.x - mob.group.position.x, 0, target.group.position.z - mob.group.position.z).normalize();
+      target.velocity.x += away.x * 5;
+      target.velocity.z += away.z * 5;
+      target.velocity.y = Math.max(target.velocity.y, 3);
+      if (target.health <= 0) killMob(target);
+    }
+
+    function updatePet(mob, delta, { flatDist, toPlayer }) {
+      const p = mob.group.position;
+      if (mob.tail) mob.tail.rotation.z = Math.sin(performance.now() * 0.008) * (mob.tamed ? 0.5 : 0.1);
+      if (!mob.tamed) {
+        if (mob.fleeTimer > 0) {
+          mob.fleeTimer -= delta;
+          mob.moveX = -toPlayer.x * mob.speed * 1.6;
+          mob.moveZ = -toPlayer.z * mob.speed * 1.6;
+          mob.group.rotation.y = Math.atan2(-toPlayer.x, -toPlayer.z);
+          walkAnimation(mob, 1.6);
+        } else wanderAround(mob, delta, 0.6);
+        return;
+      }
+      if (mob.sitting) return;
+      if (flatDist > 26 || Math.abs(p.y - camera.position.y) > 14) return teleportPetNear(mob);
+      // オオカミ: プレイヤーのまわりの敵をたおしにいく(ボスはさける)
+      if (mob.type === 'wolf') {
+        const t = mob.petTarget;
+        if (t && (t.health <= 0 || !mobs.includes(t) || t.group.position.distanceTo(camera.position) > 18)) mob.petTarget = null;
+        if (!mob.petTarget) {
+          let best = null;
+          let bestD = 1e9;
+          for (const m of mobs) {
+            if (m.def.passive || m.def.boss || m.health <= 0) continue;
+            const toMe = m.group.position.distanceTo(camera.position);
+            if (toMe > 14 || (!m.aggro && toMe > 7)) continue;
+            const d = m.group.position.distanceTo(p);
+            if (d < bestD) { best = m; bestD = d; }
+          }
+          mob.petTarget = best;
+        }
+        const target = mob.petTarget;
+        if (target) {
+          const tp = target.group.position;
+          const dx = tp.x - p.x;
+          const dz = tp.z - p.z;
+          const d = Math.hypot(dx, dz) || 1;
+          mob.moveX = (dx / d) * mob.speed * 1.5;
+          mob.moveZ = (dz / d) * mob.speed * 1.5;
+          mob.group.rotation.y = Math.atan2(dx, dz);
+          walkAnimation(mob, mob.speed / 2);
+          if (d < mob.radius + target.radius + 0.9 && mob.attackCooldown <= 0) {
+            mob.attackCooldown = 1;
+            petStrike(mob, target, mob.def.damage);
+          }
+          return;
+        }
+      }
+      // ついていく(遠いときは走る)
+      if (flatDist > 4) {
+        const run = flatDist > 10 ? 1.8 : 1.1;
+        mob.moveX = toPlayer.x * mob.speed * run;
+        mob.moveZ = toPlayer.z * mob.speed * run;
+        mob.group.rotation.y = Math.atan2(toPlayer.x, toPlayer.z);
+        walkAnimation(mob, (mob.speed * run) / 3);
+      }
+    }
+
     function applyMobStrength(mob) {
       if (mob.def.passive) return; // 動物は深さで強くならない
       const p = mob.group.position;
@@ -7482,7 +7702,7 @@
       if (animalSpawnTimer > 0) return;
       animalSpawnTimer = 4 + Math.random() * 4;
       // コウモリと村人は passive だが動物ではないので、動物の数には入れない
-      const animalCount = mobs.reduce((n, m) => n + (m.def.passive && m.type !== 'bat' && !m.def.villager && !m.def.seaLife ? 1 : 0), 0);
+      const animalCount = mobs.reduce((n, m) => n + (m.def.passive && m.type !== 'bat' && !m.def.villager && !m.def.seaLife && !m.tamed ? 1 : 0), 0);
       if (animalCount >= ANIMAL_LIMIT || currentDepth >= 5) return;
       for (let attempt = 0; attempt < 12; attempt++) {
         const angle = Math.random() * Math.PI * 2;
@@ -7493,11 +7713,11 @@
         const groundY = findGroundY(x, z);
         const ground = getBlock(x, Math.round(groundY - 0.5), z);
         if (ground !== GRASS && ground !== SNOW_GRASS) continue; // 草の上だけ
-        const type = ANIMALS[rand(0, ANIMALS.length - 1)];
+        const type = pickWeighted(ANIMAL_BY_BIOME[biomeAt(x, z)] || ANIMAL_BY_BIOME.default);
         const mob = spawnMobAt(type, x, groundY, z);
         if (mob) {
-          // 2〜3頭のむれで出す
-          for (let i = 1; i < rand(2, 3); i++) {
+          // 2〜3頭のむれで出す(ネコ・キツネは 1 ぴき)
+          for (let i = 1; i < (SOLO_ANIMALS.includes(type) ? 1 : rand(2, 3)); i++) {
             spawnMobAt(type, x + rand(-2, 2), findGroundY(x, z), z + rand(-2, 2));
           }
           return;
@@ -8667,6 +8887,14 @@
 
     function killMob(mob) {
       const p = mob.group.position;
+      if (mob.tamed) { // なかまは死なない。たおれて、少ししたら もどってくる
+        removeMob(mob);
+        const entry = petRoster.find(e => e.id === mob.petId);
+        if (entry) entry.respawn = 20;
+        spawnParticles(p.clone().add(new THREE.Vector3(0, 0.5, 0)), 0xffffff, 12, 3);
+        showToast(`${mob.def.emoji} ${mob.def.name}がたおれた…（20 秒したらもどってくる）`);
+        return;
+      }
       addXp(mobXp(mob));
       spawnParticles(p.clone().add(new THREE.Vector3(0, 0.8, 0)), 0xffffff, 24, 6);
       removeMob(mob);
@@ -8727,6 +8955,10 @@
       if (mob.def.ai === 'ranged') {
         giveOrDrop('arrow', rand(1, 2)); // 矢も落とす
         drop = Math.random() < 0.6 ? 'coal' : 'iron';
+        if (Math.random() < 0.5) { // オオカミをなかまにする骨
+          giveOrDrop('bone', 1);
+          showToast('🦴 骨を手に入れた（野生のオオカミにあげるとなかまになる）');
+        }
       }
       // ドロップ増加: 手に持っている剣の力で、落とす数が増える
       const looting = enchLevel(inventory[selectedSlot], 'looting');
@@ -9105,7 +9337,21 @@
           // まだ気づいていない敵: 湧いた場所のあたりを、ゆっくりうろうろする
           wanderAround(mob, delta, 0.45);
         } else if (mob.def.ai === 'creeper') {
-          if (dist < 3.0) {
+          const scare = catScare(mob);
+          if (scare) {
+            // ネコがいると、シューッとせずに逃げていく
+            if (mob.exploding) {
+              mob.exploding = false;
+              mob.fuseTimer = 0;
+              mob.group.scale.setScalar(mob.baseScale);
+              setMobColor(mob, mob.tint);
+            }
+            mob.moveX = scare.x * mob.speed * 1.3;
+            mob.moveZ = scare.z * mob.speed * 1.3;
+            mob.group.rotation.y = Math.atan2(scare.x, scare.z);
+            walkAnimation(mob, mob.speed / 2);
+            if (Math.random() < delta * 2) spawnParticles(center, 0xffffff, 2, 1);
+          } else if (dist < 3.0) {
             // 起爆シーケンス中: 白く点滅＆膨張
             if (!mob.exploding) {
               mob.exploding = true;
@@ -9175,6 +9421,8 @@
           } else {
             wanderAround(mob, delta, 1);
           }
+        } else if (mob.def.ai === 'pet') {
+          updatePet(mob, delta, { flatDist, toPlayer });
         } else if (mob.def.ai === 'swim') {
           updateSwimmer(mob, delta, toPlayer, flatDist);
         } else if (mob.def.ai === 'beam') {
@@ -11299,6 +11547,7 @@
       // 村人を右クリック: 交換の画面
       const person = checkMobHit();
       if (person && person.mob.def.villager && person.distance < REACH) return openTrade(person.mob);
+      if (person && person.mob.def.pet && person.distance < REACH) return usePetOn(person.mob, held);
 
       // 使えるブロック
       if (t) {
@@ -11450,6 +11699,7 @@
         swingHand();
         if (tryReflectFireball()) return;
         const hit = checkMobHit();
+        if (hit && hit.mob.tamed) return; // なかまはなぐらない
         if (hit) {
           const held = heldItemDef() ? inventory[selectedSlot] : null; // 投げて飛んでいる槍の力は使えない
           const fireAspect = enchLevel(held, 'fire_aspect');
@@ -11697,6 +11947,7 @@
       coral_purple: { name: 'むらさきのさんご', kind: 'block', block: CORALS[2], color: '#8a4ad8', emoji: '🪸' },
       kelp: { name: '昆布', kind: 'material', color: '#3c7a2a', emoji: '🌿' },
       dried_kelp: { name: '干し昆布', kind: 'food', heal: 3, color: '#2a4a1a', emoji: '🥬' },
+      bone: { name: '骨', kind: 'material', color: '#e8e4d0', emoji: '🦴' },
       raw_fish: { name: '生の魚', kind: 'food', heal: 2, color: '#8ab0c8', emoji: '🐟' },
       cooked_fish: { name: '焼き魚', kind: 'food', heal: 7, color: '#c8904a', emoji: '🍣' },
       ink_sac: { name: 'イカスミ', kind: 'material', color: '#1a1a24', emoji: '🖤' },
@@ -16033,6 +16284,7 @@
         updateParticles(delta);
         updateRaycast();
         updateWeather(delta);
+        updatePets(delta);
         updateAtmosphere(delta);
         updateBossTrigger();
         updateLairTrigger();
@@ -16242,7 +16494,7 @@
       ['🌙 地上の敵（夜に出る）', ['zombie', 'skeleton', 'creeper', 'spider', 'husk', 'stray', 'witch']],
       ['🕳️ 地下の敵', ['slime', 'bat', 'guardian']],
       ['🔥 異世界の敵', ['zombie_piglin', 'wither_skeleton', 'magma_cube', 'blaze', 'ghast']],
-      ['🐾 動物', ['pig', 'cow', 'chicken']],
+      ['🐾 動物', ['pig', 'cow', 'chicken', 'wolf', 'cat']],
       ['🏘️ 村の人', ['villager']],
       ['🌌 天空の島の敵', ['enderman', 'sky_knight']],
       ['🕳️ 深淵の敵', ['lurker']],
@@ -16272,6 +16524,8 @@
       pig: { emoji: '🐷', where: '明るい草原', tip: '生肉を落とす（かまどで焼ける）。小麦を持つとついてくる' },
       cow: { emoji: '🐮', where: '明るい草原', tip: '生肉をたくさん落とす。小麦をあげた 2 匹から赤ちゃんが生まれる' },
       chicken: { emoji: '🐔', where: '明るい草原', tip: '羽根（矢の材料）を落とす' },
+      wolf: { emoji: '🐺', where: '森・雪原', tip: '骨をあげるとなかまになる（骨はスケルトンが落とす）。なかまのオオカミは、いっしょに敵と戦ってくれる。右クリックで すわる/ついてくる' },
+      cat: { emoji: '🐱', where: '草原', tip: '生の魚をあげるとなかまになる。ネコの近くでは、クリーパーが爆発せずに逃げていく' },
       sky_knight: { emoji: '🛡️', where: '天空の城の中', tip: '城を守る白いよろいの騎士。松明でも止まらず、見つけるとすぐにおそってくる。エメラルドを落とす' },
       enderman: { emoji: '🕴️', where: '天空の島', tip: 'とても背が高い。なぐるまでは おそってこないが、なぐると強い。ワープして逃げることがある。エンダーパール（投げるとワープできる）を落とす' },
       sky_dragon: { emoji: '🐲', tip: '最後のドラゴン。異世界のドラゴンと同じく「空から火の玉 → 地上であばれる」。柱 10 本の回復の結晶を先にこわそう。怒るとエンダーマンを呼ぶ。たおすと天空の剣と、帰りのゲート' },
@@ -16590,6 +16844,7 @@
         bloodMoon,
         villages: villageState.map(v => v.pop), // 村ごとに住んでいる人数（古いセーブには無い＝みんないる）
         rematch,             // 覚醒したボスをたおした記録（古いセーブには無い＝まだ）
+        pets: petRoster.map(({ id, type }) => ({ id, type })), // なかまにしたペット（古いセーブには無い＝いない）
         nether: nether ? packDim(nether) : pendingDimSaves[NETHER], // まだ行っていなければ null（読んだけれどまだ行っていなければ、そのまま書きもどす）
         abyss: abyss ? packDim(abyss) : pendingDimSaves[ABYSS], // 深淵（同じ）
         sky: sky ? packDim(sky) : pendingDimSaves[SKY],          // 天空の島（同じ）
@@ -16638,6 +16893,7 @@
       }
       updateXpUI();
       lairChestsLooted = data.lairChestsLooted || {};
+      petRoster = (Array.isArray(data.pets) ? data.pets : []).filter(e => e && MOB_DEFS[e.type] && MOB_DEFS[e.type].pet).map(e => ({ id: String(e.id), type: e.type, respawn: 0 }));
       stats = { ...defaultStats(), ...(data.stats || {}) };
       dayCount = data.dayCount || 1;
       treasure = data.treasure && Number.isFinite(data.treasure.x) ? data.treasure : null;
@@ -17017,6 +17273,7 @@
         endBloodMoon,
         updateAtmosphere,
         updateWeather, setWeather, chargeCreeper, weather,
+        usePetOn, tamePet, updatePets, findSpotNearPlayer, catScare, updatePet, get petRoster() { return petRoster; },
         updateSpawning,
         damagePlayer,
         desiredMobCount,
