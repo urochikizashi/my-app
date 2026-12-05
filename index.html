@@ -11997,7 +11997,7 @@
           const along = to.dot(lookDirection);
           if (along < 0.5 || along > 22) continue;
           const off = to.clone().addScaledVector(lookDirection, -along).length();
-          if (off > m.radius + 0.7 + along * 0.04) continue;
+          if (off > m.radius + 1.0 + along * 0.08) continue;
           if (!best || along < best.along) best = { m, along, c };
         }
         // 氷のつぶ
