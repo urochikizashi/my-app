@@ -7297,6 +7297,82 @@
       setMobColor(mob, mob.tint);
     }
 
+    /* --- 中ボス (名前つきの強い敵) --- */
+    // 夜の地上と地下で、ふつうの敵がたまに「名前つき・大きい・強い」中ボスになって出る（同時に 1 体まで）。
+    // 新しい種類の敵ではなく、いまいる敵(`mob.elite = ELITE_KINDS の中身`)を強くしたもの。
+    // たおすと経験値と良いもの(`ELITE_LOOT`)を落とす。遠くはなれても消えない(つかまえにいける)。
+    const ELITE_KINDS = {
+      zombie: { name: 'ゾンビ隊長', health: 4, power: 1.6, scale: 1.45, tint: [0.8, 1.2, 0.8] },
+      skeleton: { name: 'ほねほね弓兵長', health: 4, power: 1.5, scale: 1.4, tint: [1.2, 1.1, 0.7] },
+      spider: { name: 'クモの親分', health: 4, power: 1.6, scale: 1.7, tint: [1.3, 0.7, 0.7] },
+      creeper: { name: 'ばくだんクリーパー', health: 3, power: 1.7, scale: 1.4, tint: [0.7, 0.8, 1.4] }
+    };
+    const ELITE_CHANCE = 0.06;
+    const ELITE_LOOT = [
+      ['diamond', 2, 4], ['emerald', 4, 8], ['golden_apple', 1, 2], ['iron', 6, 10], ['gold', 5, 9]
+    ];
+
+    function nameLabelSprite(text) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 48;
+      const ctx = canvas.getContext('2d');
+      ctx.font = 'bold 28px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = 'rgba(0,0,0,0.9)';
+      ctx.strokeText(text, 128, 26);
+      ctx.fillStyle = '#ffd24a';
+      ctx.fillText(text, 128, 26);
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthTest: false, fog: false }));
+      sprite.scale.set(2.6, 0.5, 1);
+      sprite.renderOrder = 10;
+      sprite.userData.noTint = true;
+      return sprite;
+    }
+
+    function makeElite(mob) {
+      const kind = ELITE_KINDS[mob.type];
+      if (!kind || mob.elite) return false;
+      mob.elite = kind;
+      mob.health = Math.round(mob.health * kind.health);
+      mob.power *= kind.power;
+      mob.speed *= 1.05;
+      mob.aggro = true;
+      mob.baseScale *= kind.scale;
+      mob.radius *= kind.scale;
+      mob.height *= kind.scale;
+      mob.group.scale.setScalar(mob.baseScale);
+      mob.tint = new THREE.Color(...kind.tint);
+      setMobColor(mob, mob.tint);
+      const label = nameLabelSprite(`⚔ ${kind.name}`);
+      label.position.y = mob.def.height + 0.7;
+      mob.group.add(label);
+      showToast(`⚔️ ${kind.name}があらわれた！ 強いぞ、気をつけて（たおすと良いものを落とす）`);
+      return true;
+    }
+
+    // 湧いた敵が、たまに中ボスになる（同時に 1 体まで。赤い月の群れの中には混ぜない）
+    function maybeElite(mob) {
+      if (!mob || bloodMoon.active || !ELITE_KINDS[mob.type] || mob.elite) return;
+      if (mobs.some(m => m.elite)) return;
+      if (Math.random() < ELITE_CHANCE) makeElite(mob);
+    }
+
+    function onEliteDefeated(mob) {
+      addXp(40);
+      stats.elitesDefeated = (stats.elitesDefeated || 0) + 1;
+      const picks = [...ELITE_LOOT].sort(() => Math.random() - 0.5).slice(0, 3);
+      const notes = picks.map(([id, lo, hi]) => {
+        const n = rand(lo, hi);
+        giveOrDrop(id, n);
+        return `${ITEMS[id].emoji}${ITEMS[id].name}×${n}`;
+      });
+      showToast(`🏆 ${mob.elite.name}をたおした！ ${notes.join(' ')}`);
+      spawnParticles(mob.group.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xffd24a, 40, 6);
+    }
+
     // 空にうかぶ赤い月（カメラからいつも同じ向きに見える）
     const bloodMoonSprite = (() => {
       const canvas = document.createElement('canvas');
@@ -7368,6 +7444,7 @@
         const mob = spawnMobAt((BIOME_VARIANTS[biomeAt(x, z)] || {})[type] || type, x, groundY, z, bloodMoon.active);
         if (mob) {
           if (bloodMoon.active) empowerBloodMoonMob(mob);
+          else maybeElite(mob);
           return true;
         }
       }
@@ -7400,7 +7477,11 @@
               while (lift < 4 && !collidesBox(x, spawnY + lift + 1, z, def.radius, def.height)) lift++;
               spawnY += lift;
             }
-            if (spawnMobAt(type, x, spawnY, z)) return true;
+            const spawned = spawnMobAt(type, x, spawnY, z);
+            if (spawned) {
+              if (currentDim === OVERWORLD) maybeElite(spawned);
+              return true;
+            }
             break;
           }
         }
@@ -8098,6 +8179,8 @@
         showToast('💎 番人がダイヤを落とした！');
       }
 
+      if (mob.elite) onEliteDefeated(mob);
+
       let drop = mob.def.drop;
       if (mob.def.ai === 'ranged') {
         giveOrDrop('arrow', rand(1, 2)); // 矢も落とす
@@ -8413,7 +8496,7 @@
         if (flatDist > 0.01) toPlayer.divideScalar(flatDist);
 
         // 明るい場所（朝の地上）にいる敵は、少しずつ燃えて消える
-        if (!mob.def.noBurn && !isDarkAt(p.x, p.y, p.z) && Math.random() < delta * 0.3) {
+        if (!mob.def.noBurn && !mob.elite && !isDarkAt(p.x, p.y, p.z) && Math.random() < delta * 0.3) {
           spawnParticles(center, 0xff8800, 16, 3);
           spawnParticles(center, 0x333333, 10, 2);
           removeMob(mob);
@@ -8424,7 +8507,7 @@
         mob.farTimer = dist > 12 && mob.aggro ? mob.farTimer + delta : 0;
         if (mob.def.passive) {
           if (dist > 60) removeMob(mob); // 遠くはなれた動物だけ消す
-        } else if (!mob.def.boss && (dist > 64 || mob.farTimer > 45)) {
+        } else if (!mob.def.boss && !mob.elite && (dist > 64 || mob.farTimer > 45)) {
           removeMob(mob);
           return;
         }
@@ -15993,7 +16076,7 @@
         caverns,
         ravines,
         isWaterAt,
-        spawnSurfaceMob,
+        spawnSurfaceMob, makeElite, maybeElite, onEliteDefeated,
         spawnUndergroundMob,
         spawnMob(type, x, y, z, size = 1) {
           const mob = createMob(type, x, y, z, size);
@@ -16017,7 +16100,7 @@
         updateSpawning,
         damagePlayer,
         desiredMobCount,
-        spawnSurfaceMob,
+        spawnSurfaceMob, makeElite, maybeElite, onEliteDefeated,
         ACHIEVEMENTS,
         checkAchievements,
         openCodex,
