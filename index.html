@@ -2715,6 +2715,33 @@
       ctx.fillRect(7, 7, 2, 2);
     });
 
+    // 色つきガラス(2026-12-05)。131 番から
+    const GLASS_COLORS = [
+      { key: 'red', name: '赤', rgb: '210, 50, 50', color: '#d23232', dye: 'red_dye' },
+      { key: 'yellow', name: '黄色', rgb: '230, 200, 40', color: '#e6c828', dye: 'yellow_dye' },
+      { key: 'blue', name: '青', rgb: '50, 90, 220', color: '#325adc', dye: 'blue_dye' },
+      { key: 'green', name: '緑', rgb: '60, 170, 60', color: '#3caa3c', dye: 'green_dye' },
+      { key: 'black', name: '黒', rgb: '40, 40, 40', color: '#282828', dye: 'black_dye' },
+      { key: 'white', name: '白', rgb: '240, 240, 240', color: '#f0f0f0', dye: 'white_dye' }
+    ];
+    GLASS_COLORS.forEach(c => {
+      textures[`glass_${c.key}`] = createPixelTexture(ctx => {
+        ctx.fillStyle = `rgba(${c.rgb}, 0.5)`;
+        ctx.fillRect(0, 0, 16, 16);
+        ctx.strokeStyle = '#ffffff';
+        ctx.strokeRect(0.5, 0.5, 15, 15);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+        ctx.fillRect(2, 2, 2, 2);
+        ctx.fillRect(3, 4, 1, 1);
+      });
+    });
+    // 石の板・フェンスの絵
+    textures.fenceWood = createPixelTexture(ctx => {
+      speckle(ctx, '#b8894f', ['#a87a44', '#c89a5f'], 40);
+      ctx.fillStyle = '#6a4a22';
+      ctx.fillRect(0, 7, 16, 1);
+    });
+
     /* --- Block Definitions & Texture Atlas --- */
     // 地形はチャンク（16×16列）ごとに「見えている面」だけをまとめて描く。
     // そのために全ブロックの絵を1枚の画像（アトラス）に並べ、面ごとにどの絵を使うかを決める
@@ -2737,7 +2764,8 @@
       'abyssStone', 'glowShroom', 'abyssRift', 'mushStem', 'trapFloor', 'arrowTrap',
       ...BED_COLORS.flatMap(c => [`bedTop_${c.key}`, `bedSide_${c.key}`]),
       'switchOff', 'switchOn', 'wireOff', 'wireOn', 'rlampOff', 'rlampOn',
-      'pistonTop0', 'pistonTop1', 'pistonTop2', 'pistonTop3', 'pistonSide', 'pistonSideExt', 'pistonHead'
+      'pistonTop0', 'pistonTop1', 'pistonTop2', 'pistonTop3', 'pistonSide', 'pistonSideExt', 'pistonHead',
+      ...GLASS_COLORS.map(c => `glass_${c.key}`), 'fenceWood'
     ];
     const ATLAS_COLS = 8;
     const ATLAS_ROWS = Math.ceil(ATLAS_TILES.length / ATLAS_COLS);
@@ -2893,6 +2921,29 @@
       BLOCKS[115 + d] = { name: 'ピストン（のびている）', tiles: [tile(`pistonTop${d}`), tile('planks'), tile('pistonSideExt')], tier: 0, drop: 'piston', piston: d, pistonOut: true, map: '#6a6a6a' };
     }
     BLOCKS[119] = { name: 'ピストンのヘッド', tiles: same('pistonHead'), tier: 0, pistonHead: true, map: '#b8894f' };
+    // 形のかわるブロック(2026-12-05)。boxes は、ブロックの中心からの [x0,y0,z0,x1,y1,z1]。
+    // 見た目も当たり判定も boxes のとおり。まわりのブロックの面は隠さない(seeThrough)
+    const STAIR_BOXES = [
+      [[-0.5, -0.5, -0.5, 0.5, 0, 0.5], [0, 0, -0.5, 0.5, 0.5, 0.5]],  // 高いほうが +x
+      [[-0.5, -0.5, -0.5, 0.5, 0, 0.5], [-0.5, 0, -0.5, 0, 0.5, 0.5]], // -x
+      [[-0.5, -0.5, -0.5, 0.5, 0, 0.5], [-0.5, 0, 0, 0.5, 0.5, 0.5]],  // +z
+      [[-0.5, -0.5, -0.5, 0.5, 0, 0.5], [-0.5, 0, -0.5, 0.5, 0.5, 0]]  // -z
+    ];
+    const STAIR_BASE = 120;  // 120〜123 木の階段、124〜127 石の階段
+    const SLAB_PLANKS = 128;
+    const SLAB_STONE = 129;
+    const FENCE = 130;
+    const GLASS_BASE = 131;  // 131〜136 色つきガラス
+    for (let d = 0; d < 4; d++) {
+      BLOCKS[STAIR_BASE + d] = { name: '木の階段', tiles: same('planks'), tier: 0, drop: 'planks_stairs', boxes: STAIR_BOXES[d], seeThrough: true, map: '#b8894f' };
+      BLOCKS[STAIR_BASE + 4 + d] = { name: '石の階段', tiles: same('stone'), tier: 1, drop: 'stone_stairs', boxes: STAIR_BOXES[d], seeThrough: true, map: '#808080' };
+    }
+    BLOCKS[SLAB_PLANKS] = { name: '木の半ブロック', tiles: same('planks'), tier: 0, drop: 'planks_slab', boxes: [[-0.5, -0.5, -0.5, 0.5, 0, 0.5]], seeThrough: true, map: '#b8894f' };
+    BLOCKS[SLAB_STONE] = { name: '石の半ブロック', tiles: same('stone'), tier: 1, drop: 'stone_slab', boxes: [[-0.5, -0.5, -0.5, 0.5, 0, 0.5]], seeThrough: true, map: '#808080' };
+    BLOCKS[FENCE] = { name: 'フェンス', tiles: same('fenceWood'), tier: 0, drop: 'fence', boxes: [[-0.15, -0.5, -0.15, 0.15, 0.5, 0.15], [-0.5, 0.05, -0.05, 0.5, 0.3, 0.05], [-0.05, 0.05, -0.5, 0.05, 0.3, 0.5]], hit: [[-0.5, -0.5, -0.5, 0.5, 0.5, 0.5]], seeThrough: true, fence: true, map: '#b8894f' };
+    GLASS_COLORS.forEach((c, i) => {
+      BLOCKS[GLASS_BASE + i] = { name: `${c.name}いガラス`, tiles: same(`glass_${c.key}`), tier: 0, drop: `${c.key}_glass`, seeThrough: true, render: 'glass', map: c.color };
+    });
     const GRASS = 1;
     const DIRT = 2;
     const STONE = 3;
@@ -3289,6 +3340,30 @@
       buf.indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
     }
 
+    // 箱 b = [x0,y0,z0,x1,y1,z1](ブロックの中心から)の 6 面を描く。ほかの箱にかくれる面はそのまま描く(少し重なるだけ)
+    function addBoxFaces(buf, x, y, z, b, def) {
+      const [x0, y0, z0, x1, y1, z1] = b;
+      const faces = [
+        { dir: [1, 0, 0], c: [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], shade: 0.8, side: 2 },
+        { dir: [-1, 0, 0], c: [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], shade: 0.8, side: 2 },
+        { dir: [0, 1, 0], c: [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], shade: 1.0, side: 0 },
+        { dir: [0, -1, 0], c: [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], shade: 0.55, side: 1 },
+        { dir: [0, 0, 1], c: [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], shade: 0.9, side: 2 },
+        { dir: [0, 0, -1], c: [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], shade: 0.9, side: 2 }
+      ];
+      for (const f of faces) {
+        // 大きなブロックの面にぴったりくっついていて、隣がふさがっているなら描かない
+        const onEdge = f.dir[0] === 1 ? x1 === 0.5 : f.dir[0] === -1 ? x0 === -0.5
+          : f.dir[1] === 1 ? y1 === 0.5 : f.dir[1] === -1 ? y0 === -0.5
+          : f.dir[2] === 1 ? z1 === 0.5 : z0 === -0.5;
+        if (onEdge && !def.fence) {
+          const n = neighborForMesh(x + f.dir[0], y + f.dir[1], z + f.dir[2]);
+          if (n !== 0 && !BLOCKS[n].seeThrough) continue;
+        }
+        addFace(buf, x, y, z, { dir: f.dir, corners: f.c, shade: f.shade }, def.tiles[f.side]);
+      }
+    }
+
     function makeChunkMesh(buf, material) {
       if (buf.indices.length === 0) return null;
       const geometry = new THREE.BufferGeometry();
@@ -3324,6 +3399,10 @@
             if (def.render === 'cross') {
               // 草花や作物は、×の形に交差した2枚の板で描く
               CROSS_FACES.forEach(face => addFace(glass, x, y, z, face, def.tiles[2]));
+              continue;
+            }
+            if (def.boxes) { // 階段・半ブロック・フェンス: 箱をいくつか組み合わせて描く
+              for (const b of def.boxes) addBoxFaces(opaque, x, y, z, b, def);
               continue;
             }
             const buf = def.render === 'water' ? water : def.render === 'lava' ? lava
@@ -6474,7 +6553,15 @@
       for (let bx = minX; bx <= maxX; bx++) {
         for (let by = minY; by <= maxY; by++) {
           for (let bz = minZ; bz <= maxZ; bz++) {
-            if (isSolid(bx, by, bz)) return true;
+            if (!isSolid(bx, by, bz)) continue;
+            const def = BLOCKS[getBlock(bx, by, bz)];
+            if (!def.boxes) return true;
+            // 階段・半ブロック: 箱ごとにぶつかるか調べる
+            for (const b of (def.hit || def.boxes)) {
+              if (x + radius > bx + b[0] + COLLISION_EPS && x - radius < bx + b[3] - COLLISION_EPS &&
+                  z + radius > bz + b[2] + COLLISION_EPS && z - radius < bz + b[5] - COLLISION_EPS &&
+                  feetY + height > by + b[1] + COLLISION_EPS && feetY < by + b[4] - COLLISION_EPS) return true;
+            }
           }
         }
       }
@@ -11722,6 +11809,11 @@
         camera.getWorldDirection(f);
         blockId = PISTON_BASE + (Math.abs(f.x) > Math.abs(f.z) ? (f.x > 0 ? 0 : 1) : (f.z > 0 ? 2 : 3));
       }
+      if (item.stairItem) { // 階段: 見ている向きに上っていく(高いほうが前)
+        const f = new THREE.Vector3();
+        camera.getWorldDirection(f);
+        blockId = item.block + (Math.abs(f.x) > Math.abs(f.z) ? (f.x > 0 ? 0 : 1) : (f.z > 0 ? 2 : 3));
+      }
       if (addBlock(cell.x, cell.y, cell.z, blockId, true)) {
         if (item.pistonItem) showToast('🔧 ピストン: 見ていた向きに、ブロックを 1 つ押し出す（上の矢じるしが向き）');
         consumeHeldItem();
@@ -12258,6 +12350,16 @@
       ITEMS[`${c.key}_bed`] = { name: `${c.name}のベッド`, kind: 'block', block: 100 + i, color: c.color, emoji: '🛏️' };
     });
 
+    // 階段・半ブロック・フェンス・色つきガラス
+    ITEMS.planks_stairs = { name: '木の階段', kind: 'block', block: STAIR_BASE, stairItem: true, color: '#b8894f', emoji: '🪜' };
+    ITEMS.stone_stairs = { name: '石の階段', kind: 'block', block: STAIR_BASE + 4, stairItem: true, color: '#808080', emoji: '🪜' };
+    ITEMS.planks_slab = { name: '木の半ブロック', kind: 'block', block: SLAB_PLANKS, color: '#b8894f', emoji: '▬' };
+    ITEMS.stone_slab = { name: '石の半ブロック', kind: 'block', block: SLAB_STONE, color: '#808080', emoji: '▬' };
+    ITEMS.fence = { name: 'フェンス', kind: 'block', block: FENCE, color: '#b8894f', emoji: '🚧' };
+    GLASS_COLORS.forEach((c, i) => {
+      ITEMS[`${c.key}_glass`] = { name: `${c.name}いガラス`, kind: 'block', block: GLASS_BASE + i, color: c.color, emoji: '🪟' };
+    });
+
     // 回路(スイッチ・回路ブロック・ライト・ピストン)
     ITEMS.switch = { name: 'スイッチ', kind: 'block', block: 105, color: '#8a8a8a', emoji: '🔘' };
     ITEMS.circuit_wire = { name: '回路ブロック', kind: 'block', block: 107, color: '#c83020', emoji: '🟥' };
@@ -12590,6 +12692,12 @@
       ...BED_COLORS.map(c => shaped(`${c.key}_bed`, 1, ['WWW', 'PPP'], { W: `wool_${c.key}`, P: 'planks' })),
       // 羊毛は染料で色を変えられる(白い羊毛 + 染料)
       ...['red', 'yellow', 'blue', 'green', 'black'].map(k => shapeless(`wool_${k}`, 1, ['wool_white', `${k}_dye`])),
+      shaped('planks_stairs', 4, ['P..', 'PP.', 'PPP'], { P: 'planks' }),
+      shaped('stone_stairs', 4, ['S..', 'SS.', 'SSS'], { S: 'stone' }),
+      shaped('planks_slab', 6, ['PPP'], { P: 'planks' }),
+      shaped('stone_slab', 6, ['SSS'], { S: 'stone' }),
+      shaped('fence', 3, ['PKP', 'PKP'], { P: 'planks', K: 'stick' }),
+      ...GLASS_COLORS.map(c => shapeless(`${c.key}_glass`, 1, ['glass', c.dye])),
       shapeless('circuit_wire', 4, ['iron', 'coal', 'gunpowder']),
       shaped('switch', 1, ['K', 'S'], { K: 'stick', S: 'stone' }),
       shaped('circuit_lamp', 1, ['.G.', 'GRG', '.G.'], { G: 'glass', R: 'circuit_wire' }),
@@ -16120,6 +16228,10 @@
       // 1段の段差は自動で上る（階段や坂を歩きやすく）
       if (player.onGround) {
         const oldY = camera.position.y;
+        // 半ブロック・階段の段(0.5 マス)は、まず小さい段差から試す
+        camera.position.y = oldY + 0.5;
+        camera.position[axis] = old + amount;
+        if (!playerCollides()) return;
         camera.position.y = Math.floor(oldY - player.eye + 0.5 + COLLISION_EPS) + 0.5 + player.eye;
         camera.position[axis] = old + amount;
         if (!playerCollides()) return;
@@ -16329,8 +16441,16 @@
         if (player.velocity.y < 0) {
           // 足を下のブロックの上面にそろえる
           const feetY = camera.position.y - player.eye;
-          camera.position.y = Math.floor(feetY + 0.5) + 0.5 + player.eye;
-          if (playerCollides()) camera.position.y = oldY;
+          const mid = Math.floor(feetY + 0.5); // 半ブロックの上面の高さ
+          let landed = false;
+          if (feetY < mid) { // 半ブロック・階段の低い段の上に立つ
+            camera.position.y = mid + player.eye;
+            landed = !playerCollides();
+          }
+          if (!landed) {
+            camera.position.y = mid + 0.5 + player.eye;
+            if (playerCollides()) camera.position.y = oldY;
+          }
           player.onGround = true;
         } else {
           camera.position.y = oldY; // 頭をぶつけた
@@ -17750,6 +17870,10 @@
         get rematch() { return rematch; },
         renderCodexBosses: () => renderBossesTab()
       };
+      // 2026-12-05 追加のテスト用フック
+      Object.assign(window.game, {
+        BLOCKS, keys, placeHeldBlock, targetPlaceCell, lookDirection, get selectedSlot() { return selectedSlot; }, getEyeInfo: () => ({ eye: player.eye })
+      });
     }
 
     animate();
