@@ -4324,6 +4324,7 @@
     const SITE_KINDS = {
       nest: { name: '大グモの巣', emoji: '🕸️' },
       ice_castle: { name: '氷の城', emoji: '🏰' },
+      giant_tree: { name: '巨木の森の家', emoji: '🌳' },
       ruins: { name: '古代遺跡', emoji: '🏛️' },
       mineshaft: { name: '廃坑', emoji: '⛏️' },
       spawner: { name: '敵の湧くかご', emoji: '👾' },
@@ -4600,6 +4601,13 @@
         loot: [['diamond', 14], ['emerald', 16], ['golden_apple', 4], ['ice', 32]],
         specials: [['diamond_sword', { sharpness: 4 }], ['enchanted_book', { protection: 4 }]]
       },
+      // 森の奥の巨木の中にいる。根っこを地面から出して攻撃してくる
+      forest_giant: {
+        key: 'forest_giant', type: 'forest_giant', emoji: '🌳',
+        hint: '森の奥の、大きな木の中',
+        loot: [['diamond', 12], ['emerald', 12], ['golden_apple', 4], ['apple', 12]],
+        specials: [['diamond_pickaxe', { efficiency: 3 }], ['enchanted_book', { protection: 3 }]]
+      },
       // 最後のドラゴン。天空の祭壇のゲートから行く「天空の島」のまん中にいる
       sky_dragon: {
         key: 'sky_dragon', type: 'sky_dragon', emoji: '🐲',
@@ -4739,6 +4747,53 @@
       }
       site.boxes.push({ x0: cx - r - 1, x1: cx + r + 1, y0: fy - 1, y1: fy + height + 1, z0: cz - r - 1, z1: cz + r + 1 });
       registerLair('ice_queen', OVERWORLD, cx, fy, cz, r, height, { x: cx, y: fy, z: cz + 8 });
+    }
+
+    // 巨木の家: 森の奥の、中が空っぽの大きな木。森の巨人のすみか。
+    // 乱数(worldRandom)を使わない（前からのワールドのほかの場所がずれないように。置き場所をさがすのは ensureLairs）
+    function buildGiantTree(site) {
+      const { x: cx, y: fy, z: cz } = site; // fy = 地面のブロックの高さ
+      const R = 7.3;          // 幹の外がわ
+      const inner = 5.6;      // 中の空どう
+      const roof = 13;        // 天井の高さ
+      prepareSite(cx, cz, 9, fy, 22, DIRT);
+      for (let dx = -8; dx <= 8; dx++) {
+        for (let dz = -8; dz <= 8; dz++) {
+          const dist = Math.hypot(dx, dz);
+          if (dist > R) continue;
+          forceBlock(cx + dx, fy, cz + dz, dist <= inner ? PLANKS : WOOD); // 床は木の板
+          for (let dy = 1; dy <= roof; dy++) {
+            forceBlock(cx + dx, fy + dy, cz + dz, dist > inner || dy === roof ? WOOD : 0);
+          }
+        }
+      }
+      for (let dy = 1; dy <= 3; dy++) { // 入口（まん中の 3 マス・たて 3 マス。南がわ）
+        for (let dx = -1; dx <= 1; dx++) for (let dz = 5; dz <= 8; dz++) forceBlock(cx + dx, fy + dy, cz + dz, 0);
+      }
+      // 根っこ（ざったいに地面をはう木のかたまり）
+      for (let k = 0; k < 8; k++) {
+        const a = k * Math.PI / 4 + 0.4;
+        for (let r = 8; r <= 10; r++) {
+          const x = cx + Math.round(Math.cos(a) * r);
+          const z = cz + Math.round(Math.sin(a) * r);
+          if (Math.abs(x - cx) <= 1 && z > cz) continue; // 入口の前はあける
+          forceBlock(x, fy + 1, z, WOOD);
+          if (r === 8) forceBlock(x, fy + 2, z, WOOD);
+        }
+      }
+      // 葉っぱの冠
+      for (let dx = -11; dx <= 11; dx++) {
+        for (let dz = -11; dz <= 11; dz++) {
+          for (let dy = roof; dy <= roof + 8; dy++) {
+            const e = (dx * dx + dz * dz) / 121 + ((dy - roof - 3) ** 2) / 25;
+            if (e > 1 || getBlock(cx + dx, fy + dy, cz + dz) !== 0) continue;
+            forceBlock(cx + dx, fy + dy, cz + dz, LEAVES);
+          }
+        }
+      }
+      for (const [tx, tz] of [[5, 0], [-5, 0], [0, -5], [3, 3], [-3, 3]]) forceTorch(cx + tx, fy + 3, cz + tz);
+      site.boxes.push({ x0: cx - 9, x1: cx + 9, y0: fy - 1, y1: fy + roof + 9, z0: cz - 9, z1: cz + 9 });
+      registerLair('forest_giant', OVERWORLD, cx, fy + 1, cz, 5, roof - 2, { x: cx, y: fy + 1, z: cz - 5 });
     }
 
     const UNDERGROUND_PLAN = [
@@ -5724,6 +5779,40 @@
           break;
         }
       }
+      // 巨木の家（森の巨人）。森の平らな所に 1 つ。森が無ければ、どこか平らな所
+      if (!bossLairs.some(l => l.key === 'forest_giant')) {
+        for (let attempt = 0; attempt < 30000; attempt++) {
+          const cx = worldRandInt(-ARRAY_HALF + 20, ARRAY_HALF - 20);
+          const cz = worldRandInt(-ARRAY_HALF + 20, ARRAY_HALF - 20);
+          if (attempt < 24000 && biomeAt(cx, cz) !== 'forest') continue;
+          if (Math.hypot(cx, cz) < 40 || oceanFactor(cx, cz) > 0) continue;
+          // 地面のでこぼこが少なく、水に入らない所（森の中は木のせいで同じ地形が続かないので、flatEnough は使わない）
+          let bumpy = false;
+          const baseY = surfaceHeight(cx, cz);
+          for (let dx = -9; dx <= 9 && !bumpy; dx += 3) {
+            for (let dz = -9; dz <= 9 && !bumpy; dz += 3) {
+              const y = surfaceHeight(cx + dx, cz + dz);
+              bumpy = y <= WATER_LEVEL || Math.abs(y - baseY) > (attempt < 12000 ? 2 : 4);
+            }
+          }
+          if (bumpy) continue;
+          if (structuresPlaced.some(st => Math.hypot(cx - st.x, cz - st.z) < 30)) continue;
+          if (typeof villages !== 'undefined' && villages.some(v => Math.hypot(cx - (v.x ?? 1e9), cz - (v.z ?? 1e9)) < 50)) continue;
+          if (DUNGEONS.some(d => d.entrance && Math.hypot(cx - d.entrance.x, cz - d.entrance.z) < 22)) continue;
+          const floorY = surfaceHeight(cx, cz);
+          let blocked = false;
+          for (let x = cx - 10; x <= cx + 10 && !blocked; x += 4) {
+            for (let z = cz - 10; z <= cz + 10 && !blocked; z += 4) {
+              for (let y = floorY - 6; y <= floorY + 22 && !blocked; y += 4) blocked = inGuardBox(x, y, z);
+            }
+          }
+          if (blocked || playerNear(cx, cz, 10, floorY - 6, floorY + 22)) continue;
+          const site = { kind: 'giant_tree', x: cx, y: floorY, z: cz, half: 9, boxes: [] };
+          buildGiantTree(site);
+          undergroundSites.push(site);
+          break;
+        }
+      }
       if (!bossLairs.some(l => l.key === 'mummy')) {
         // 砂漠の平らな所にピラミッドを建てる（最初のピラミッドなので、地下が王の間になる）。砂漠が無ければ、どこか平らな所
         for (let attempt = 0; attempt < 6000; attempt++) {
@@ -6674,6 +6763,26 @@
       return { group, head, legs: [legL, legR], arms: [armL, armR] };
     }
 
+    // 森の巨人: 木の皮のからだに、葉っぱのかみ。うでは太い枝
+    function buildForestGiant() {
+      const group = new THREE.Group();
+      const bark = new THREE.MeshLambertMaterial({ color: 0x6b4a2a });
+      const darkBark = new THREE.MeshLambertMaterial({ color: 0x4a3018 });
+      const leaf = new THREE.MeshLambertMaterial({ color: 0x3f8a2e });
+      addBox(group, [1.5, 1.8, 1.0], bark, [0, 2.3, 0]);             // 胴
+      addBox(group, [1.7, 0.4, 1.1], darkBark, [0, 1.35, 0]);        // 腰
+      const head = addBox(group, [1.0, 1.0, 1.0], faceMaterials({ color: 0x6b4a2a }, textures.golemFace), [0, 3.85, 0]);
+      addBox(group, [1.4, 0.5, 1.4], leaf, [0, 4.55, 0]);            // 葉っぱのかみ
+      addBox(group, [0.8, 0.5, 0.8], leaf, [0.2, 4.95, 0.1]);
+      const armL = addBox(group, [0.55, 1.9, 0.55], darkBark, [-1.05, 2.5, 0.1]);
+      const armR = addBox(group, [0.55, 1.9, 0.55], darkBark, [1.05, 2.5, 0.1]);
+      addBox(armL, [0.4, 0.5, 0.4], leaf, [0, -1.0, 0]);             // 手の葉
+      addBox(armR, [0.4, 0.5, 0.4], leaf, [0, -1.0, 0]);
+      const legL = addBox(group, [0.7, 1.2, 0.7], darkBark, [-0.45, 0.6, 0]);
+      const legR = addBox(group, [0.7, 1.2, 0.7], darkBark, [0.45, 0.6, 0]);
+      return { group, head, legs: [legL, legR], arms: [armL, armR] };
+    }
+
     // 異世界のドラゴン: 首・頭・つばさ・しっぽ。空を飛ぶ
     function buildNetherDragon() {
       return buildDragonModel({ skin: 0x2a1416, belly: 0x5a2420, wing: 0x4a1a1c, leg: 0x231012, glow: 0xff7a1a, face: textures.dragonFace });
@@ -6881,6 +6990,7 @@
       elder_guardian: { name: '長老の番人', ai: 'lairboss', swims: true, health: 900, speed: 2.6, radius: 1.1, height: 2.0, sight: 30, damage: 10, boss: true, noBurn: true, ignoresTorch: true, build: buildElderGuardian },
       mummy: { name: 'ファラオのミイラ', ai: 'lairboss', health: 520, speed: 1.9, radius: 0.55, height: 2.9, sight: 24, damage: 9, boss: true, noBurn: true, build: buildMummy },
       ice_queen: { name: '氷の女王', ai: 'lairboss', health: 800, speed: 2.4, radius: 0.55, height: 3.2, sight: 30, damage: 8, boss: true, noBurn: true, ignoresTorch: true, build: buildIceQueen },
+      forest_giant: { name: '森の巨人', ai: 'lairboss', health: 700, speed: 2.0, radius: 0.8, height: 5.2, sight: 30, damage: 9, boss: true, noBurn: true, ignoresTorch: true, build: buildForestGiant },
       nether_dragon: { name: '異世界のドラゴン', ai: 'lairboss', dragon: true, health: 1500, speed: 5.0, radius: 1.3, height: 2.6, sight: 48, damage: 14, fireImmune: true, boss: true, noBurn: true, flying: true, build: buildNetherDragon },
       // 最後のドラゴン（天空の島）。動きは異世界のドラゴンと同じで、ずっと強い（bossPower で攻撃が強くなる）
       sky_king: { name: '天空の王', ai: 'lairboss', bossPower: 1.3, health: 3600, speed: 3.0, radius: 0.6, height: 2.8, sight: 40, damage: 14, boss: true, noBurn: true, ignoresTorch: true, build: buildSkyKing },
@@ -8807,6 +8917,8 @@
         updateElderGuardian(mob, delta, { dist, flatDist, toPlayer, target, outside, power, melee, playerCenter });
       } else if (mob.type === 'sky_king') {
         updateSkyKing(mob, delta, { dist, flatDist, target, outside, power, melee, playerCenter });
+      } else if (mob.type === 'forest_giant') {
+        updateForestGiant(mob, delta, { dist, flatDist, target, outside, power, melee, playerCenter });
       } else if (mob.type === 'ice_queen') {
         updateIceQueen(mob, delta, { dist, flatDist, target, outside, power, melee, playerCenter });
       } else {
@@ -9289,6 +9401,126 @@
       }
     }
 
+    /* --- Forest Giant (森の巨人: 森の奥の巨木の中のボス) --- */
+    // 根っこを地面から出して攻撃する。先に地面に茶色い印が出て、少しあとに根っこがつき出る（印から出ればよけられる）。
+    // 第 1 形態: プレイヤーに向かって一直線に根っこがのびてくる。
+    // 第 2 形態: 自分のまわりにも根っこ・まわりをかこむ根っこ（1 か所だけすき間がある）。当たると足が遅くなる。
+    // 最終形態: 根っこがあちこちから、たくさん。ドングリ（岩）も投げる
+    const ROOT_ATTACK = { every: [5.5, 4.2, 3.2], line: [7, 9, 11], scatter: [0, 4, 8], damage: [7, 8, 10] };
+    const rootAttacks = [];
+    const rootMarkerMat = new THREE.MeshBasicMaterial({ color: 0x8a5a24, transparent: true, opacity: 0.8, side: THREE.DoubleSide });
+    const rootMat = new THREE.MeshLambertMaterial({ color: 0x5a3a1a });
+    const rootGeo = new THREE.BoxGeometry(0.8, 3, 0.8);
+
+    // (x, z) の地面から根っこを出す。delay 秒後に出る
+    function spawnRoot(x, z, delay, damage, slow = false) {
+      const gx = Math.round(x);
+      const gz = Math.round(z);
+      let y = Math.round(camera.position.y - player.eye) + 2;
+      if (boss && boss.lair) y = Math.max(boss.lair.y, Math.min(y, boss.lair.y + 3));
+      while (y > -50 && !isSolid(gx, y - 1, gz)) y--; // 足もとの地面
+      if (isSolid(gx, y, gz)) return;
+      const marker = new THREE.Mesh(hazardGeo, rootMarkerMat);
+      marker.rotation.x = -Math.PI / 2;
+      marker.position.set(gx, y - 0.45, gz);
+      scene.add(marker);
+      rootAttacks.push({ x: gx, y, z: gz, timer: delay, life: 0, marker, mesh: null, damage, slow, hit: false });
+    }
+
+    function updateRoots(delta) {
+      const feetY = camera.position.y - player.eye;
+      for (let i = rootAttacks.length - 1; i >= 0; i--) {
+        const r = rootAttacks[i];
+        r.timer -= delta;
+        if (!r.mesh) {
+          r.marker.scale.setScalar(1 + Math.sin(r.timer * 14) * 0.12);
+          if (r.timer > 0) continue;
+          scene.remove(r.marker);
+          r.mesh = new THREE.Mesh(rootGeo, rootMat);
+          scene.add(r.mesh);
+          spawnParticles(new THREE.Vector3(r.x, r.y + 0.3, r.z), 0x6b4a2a, 12, 4);
+          playSound('slam');
+        }
+        r.life += delta;
+        const rise = Math.min(1, r.life / 0.15);                    // さっとつき出る
+        const sink = r.life > 1.0 ? Math.max(0, 1 - (r.life - 1.0) / 0.4) : 1; // しばらくして引っこむ
+        r.mesh.position.set(r.x, r.y - 1.5 + 3 * rise * sink, r.z);
+        // つき出ているあいだ、いちども当たる（当たると打ち上げられる）
+        if (!r.hit && rise * sink > 0.5 && Math.abs(camera.position.x - r.x) < 0.95 && Math.abs(camera.position.z - r.z) < 0.95 &&
+            feetY < r.y + 2.8 && feetY > r.y - 1.5) {
+          r.hit = true;
+          damagePlayer(r.damage, new THREE.Vector3(camera.position.x - r.x, 0, camera.position.z - r.z).normalize());
+          player.velocity.y = Math.max(player.velocity.y, 7);
+          if (r.slow) player.slowTimer = Math.max(player.slowTimer || 0, 3);
+        }
+        if (r.life > 1.4) {
+          scene.remove(r.mesh);
+          rootAttacks.splice(i, 1);
+        }
+      }
+    }
+
+    function clearRoots() {
+      rootAttacks.forEach(r => { scene.remove(r.marker); if (r.mesh) scene.remove(r.mesh); });
+      rootAttacks.length = 0;
+    }
+
+    function updateForestGiant(mob, delta, { dist, flatDist, target, outside, power, melee, playerCenter }) {
+      const p = mob.group.position;
+      const f = (mob.form || 1) - 1;
+      const reach = mob.radius + 1.6;
+      if (flatDist > reach) {
+        mob.moveX = target.x * mob.speed;
+        mob.moveZ = target.z * mob.speed;
+        walkAnimation(mob, 0.9);
+      }
+      // 太い枝のパンチ
+      if (dist < reach + 0.7 && mob.attackTimer <= 0) {
+        mob.attackTimer = 1.8;
+        damagePlayer(melee(), target.clone());
+      }
+      // 根っこ攻撃
+      mob.rootTimer = (mob.rootTimer ?? 3) - delta;
+      if (mob.rootTimer <= 0 && !outside) {
+        mob.rootTimer = ROOT_ATTACK.every[f];
+        const dmg = Math.round(ROOT_ATTACK.damage[f] * (mob.awakenPower || 1));
+        // 巨人からプレイヤーに向かって、一直線に根っこがのびる
+        const n = ROOT_ATTACK.line[f];
+        const dirX = playerCenter.x - p.x;
+        const dirZ = playerCenter.z - p.z;
+        const len = Math.hypot(dirX, dirZ) || 1;
+        const ux = dirX / len;
+        const uz = dirZ / len;
+        for (let i = 1; i <= n; i++) {
+          const along = 1.5 + i * 1.3;
+          const x = p.x + ux * along;
+          const z = p.z + uz * along;
+          if (Math.abs(x - mob.lair.x) > mob.lair.half + 1 || Math.abs(z - mob.lair.z) > mob.lair.half + 1) break; // 木の中だけ
+          spawnRoot(x, z, 0.9 + i * 0.12, dmg, mob.form >= 2);
+        }
+        // 第 2 形態から: プレイヤーのまわりをかこむ根っこ（1 か所だけすき間）
+        if (mob.form >= 2) {
+          const gap = Math.floor(Math.random() * 8);
+          for (let k = 0; k < 8; k++) {
+            if (k === gap) continue;
+            const a = k * Math.PI / 4;
+            spawnRoot(playerCenter.x + Math.cos(a) * 2.2, playerCenter.z + Math.sin(a) * 2.2, 1.5, dmg, true);
+          }
+        }
+        // 最終形態: あちこちから
+        for (let k = 0; k < ROOT_ATTACK.scatter[f]; k++) {
+          spawnRoot(mob.lair.x + rand(-mob.lair.half, mob.lair.half), mob.lair.z + rand(-mob.lair.half, mob.lair.half), 1.2 + k * 0.1, dmg, true);
+        }
+        playSound('roar');
+        showToast(mob.form >= 2 ? '🌳 根っこがのびてくる！ 茶色い印からはなれよう（まわりをかこまれたらすき間から出る）' : '🌳 根っこがのびてくる！ 茶色い印からはなれよう');
+      }
+      // ドングリ（岩）を投げる。最終形態だけ
+      if (mob.form === 3 && mob.specialTimer <= 0 && !outside) {
+        mob.specialTimer = 4;
+        if (dist > 4) throwRock(mob, playerCenter, { rockDamage: Math.round(6 * power), rockColor: 0x8a5a24 });
+      }
+    }
+
     /* --- Sky King (天空の王: 天空の城の玉座の間のボス) --- */
     // 天空の騎士をどんどん呼ぶ。騎士が KING_SHIELD_KNIGHTS 体以上いるあいだは光の盾でダメージが半分（hitMob）。
     // 剣は「振りかぶってから」当たるので、見てから下がればよけられる。
@@ -9495,6 +9727,7 @@
       spider_queen: { color: 0xff3a6a, names: ['', '怒りの女王', '毒の女帝'], says: ['', '糸を 5 方向にはいてくる！', '天井まで跳んで落ちてくる！ 着地の衝撃波はジャンプでよけよう'] },
       elder_guardian: { color: 0x5af0ff, names: ['', '怒りの長老', '深海の主'], says: ['', 'トゲを出してくる！ トゲが出ているあいだは近づかず、槍を投げよう', 'うず潮で引きこんでくる！ 3 本のビームは、線が黄色くなったら横に動いてよけよう'] },
       mummy: { color: 0xffd700, names: ['', '怒りのファラオ', '黄金の太陽王'], says: ['', '包帯で引きよせてくる！', '砂の竜巻がおいかけてくる！'] },
+      forest_giant: { color: 0x7fe05a, names: ['', '怒りの森の巨人', '大樹の王'], says: ['', '根っこでまわりをかこんでくる！ すき間から出よう。当たると足が遅くなる', '根っこがあちこちから出る！ ドングリも飛んでくる'] },
       ice_queen: { color: 0x7fe0ff, names: ['', '怒りの氷の女王', 'ふぶきの女帝'], says: ['', '氷柱がふってくる！ 床がこおる時間ものびる', 'ストレイがどんどん来る！ 床がほとんどずっとこおる'] },
       nether_dragon: { color: 0x5ab0ff, names: ['', '怒りのドラゴン', '青い炎の竜王'], says: ['', '空から急降下してくる！', '流星がふってくる！ 赤い印からはなれよう'] },
       sky_king: { color: 0x9ae8ff, names: ['', '怒りの天空王', '光の大王'], says: ['', '騎士をもっと呼ぶ！ 背中に瞬間移動もしてくる', '光の剣の雨がふる！ 赤い印からはなれよう。騎士はいっぺんにたくさん来る'] },
@@ -9695,6 +9928,7 @@
       hazards.length = 0;
       tornadoes.forEach(t => scene.remove(t.group));
       tornadoes.length = 0;
+      clearRoots();
     }
 
     // 線を少しのあいだ見せる（ファラオの包帯）
@@ -9921,6 +10155,7 @@
       if (boss) boss.fightSeconds = (boss.fightSeconds || 0) + delta;
       updateHazards(delta);
       updateTornadoes(delta);
+      updateRoots(delta);
 
       // 衝撃波: 輪が広がり、地面に立っているプレイヤーに当たる（ジャンプでよけられる）
       for (let i = shockwaves.length - 1; i >= 0; i--) {
@@ -9970,7 +10205,7 @@
       }
       if (!boss) {
         crystalBeams.visible = false;
-        if (hazards.length || tornadoes.length) clearBossHazards();
+        if (hazards.length || tornadoes.length || rootAttacks.length) clearBossHazards();
       }
     }
 
@@ -14876,6 +15111,7 @@
       { id: 'boss_shadow', emoji: '💀', name: 'やみのゴーレムをたおした', desc: '3 体目のボス、やみのゴーレムをたおす', check: () => bossesDefeated[2] },
       { id: 'boss_queen', emoji: '🕷️', name: '女王をたおした', desc: '大グモの女王をたおす', check: () => !!lairsDefeated.spider_queen },
       { id: 'boss_mummy', emoji: '🏺', name: 'ファラオをたおした', desc: 'ファラオのミイラをたおす', check: () => !!lairsDefeated.mummy },
+      { id: 'boss_forest_giant', emoji: '🌳', name: '森の巨人をたおした', desc: '森の奥の巨木の中で、森の巨人をたおす', check: () => !!lairsDefeated.forest_giant },
       { id: 'boss_ice_queen', emoji: '❄️', name: '氷の女王をたおした', desc: '雪原の地下の氷の城で、氷の女王をたおす', check: () => !!lairsDefeated.ice_queen },
       { id: 'boss_dragon', emoji: '🐉', name: 'ドラゴンスレイヤー', desc: '異世界のドラゴンをたおす', check: () => !!lairsDefeated.nether_dragon },
       { id: 'boss_all', emoji: '👑', name: 'ボスマスター', desc: 'ボスをぜんぶたおす', check: () => bossesDefeated.every(Boolean) && Object.keys(LAIRS).every(key => lairsDefeated[key]) },
@@ -15048,6 +15284,7 @@
       shadow_golem: { emoji: '💀', tip: '仲間を呼ぶ。水は効かない。マグマゴーレムをたおすと目を覚ます' },
       spider_queen: { emoji: '🕷️', tip: '速くて壁を登り、糸で足止めしてクモを呼ぶ。たおすと女王のキバ' },
       mummy: { emoji: '🏺', tip: '毒をかけ、ハスクを呼ぶ。たおすとファラオの黄金のマスク' },
+      forest_giant: { emoji: '🌳', tip: '森の奥の大きな木の中にいる。根っこを地面から出して攻撃してくる（先に茶色い印が出る）。第 2 形態からはまわりをかこまれる。たおすとダイヤのツルハシ（効率 3）とダイヤ' },
       ice_queen: { emoji: '❄️', tip: '雪原の地下の氷の城にいる。床をこおらせてすべらせ、ストレイを呼ぶ。氷のつぶてと氷柱の雨にも注意。たおすとダイヤの剣（鋭さ 4）とダイヤ' },
       elder_guardian: { emoji: '👁️', tip: '目からビーム（柱のかげにかくれよう）。近くにいると掘るのがおそくなる。海の番人を呼ぶ。三叉の槍の水生特効がよく効く。たおすと海王の三叉槍' },
       nether_dragon: { emoji: '🐉', tip: '空から火の玉 → 地上であばれる、をくり返す。柱の上の回復の結晶をこわしてから挑もう。たおすとドラゴンの剣' },
@@ -15749,6 +15986,9 @@
         spawnGuardians: updateGuardianSpawning,
         spawnSeaLife: updateSeaLifeSpawning,
         hazards,
+        rootAttacks,
+        spawnRoot,
+        controls,
         tornadoes,
         caverns,
         ravines,
