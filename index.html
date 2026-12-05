@@ -525,6 +525,14 @@
       border: 2px solid #888;
       border-radius: 10px;
     }
+    #creative-panel { margin-top: 10px; padding-top: 8px; border-top: 1px solid #666; }
+    #creative-panel h3 { margin: 0 0 6px; font-size: 14px; }
+    #creative-list { display: flex; flex-wrap: wrap; gap: 3px; max-height: 150px; overflow-y: auto; }
+    #creative-list button {
+      width: 34px; height: 34px; font-size: 18px; padding: 0; cursor: pointer;
+      border: 2px solid #222; border-radius: 4px; color: #fff; text-shadow: 0 0 2px #000;
+    }
+    #creative-list button:hover { border-color: #fff; }
     .inv-header {
       display: flex;
       justify-content: space-between;
@@ -3185,15 +3193,18 @@
     function loadWorldsMeta() {
       try {
         const meta = JSON.parse(localStorage.getItem(WORLDS_KEY));
-        if (meta && meta.current >= 1 && meta.current <= SAVE_SLOTS) return { current: meta.current, names: meta.names || {} };
+        if (meta && meta.current >= 1 && meta.current <= SAVE_SLOTS) return { current: meta.current, names: meta.names || {}, modes: meta.modes || {} };
       } catch (e) {
         // 読めなければ、はじめてと同じ
       }
-      return { current: 1, names: {} };
+      return { current: 1, names: {}, modes: {} };
     }
     const worldsMeta = loadWorldsMeta();
     const currentSlot = worldsMeta.current;
     const SAVE_KEY = slotKey(currentSlot);
+    // クリエイティブモード(2026-12-05): ブロックが使い放題・空を飛べる・敵が出ない・ダメージを受けない。建物作り用。
+    // どのワールドがクリエイティブかは worldsMeta.modes に書く(セーブの中身は同じ形のまま)
+    const IS_CREATIVE = worldsMeta.modes[currentSlot] === 'creative';
     // 版 6 で異世界を足した。版 5 のセーブもそのまま読める（表の世界として引きつぎ、異世界はまだ無いあつかい）
     const SAVE_VERSION = 6;
     const READABLE_SAVES = [5, 6];
@@ -6650,6 +6661,7 @@
 
     // opts.fire: 火・溶岩のダメージ（マグマクリームを食べていると受けない）
     function damagePlayer(amount, knockbackDir = null, opts = {}) {
+      if (IS_CREATIVE) return; // クリエイティブはダメージを受けない
       if (player.invulnerableTimer > 0 || player.health <= 0) return;
       if (opts.fire && player.fireResistTimer > 0) return;
       if (opts.fire) amount = Math.max(1, Math.round(amount * (1 - Math.min(0.8, armorEnch('fire_protection') * 0.2)))); // 火炎耐性
@@ -8657,7 +8669,7 @@
 
     function updateRaid(delta) {
       if (!raid.active) {
-        if (bloodMoon.active || !villages.length) return;
+        if (IS_CREATIVE || bloodMoon.active || !villages.length) return;
         // 村の近くにいるあいだだけ、数える
         const near = villages.findIndex((v, i) => villageState[i].pop > 0 && Math.hypot(camera.position.x - v.x, camera.position.z - v.z) < VILLAGER_RANGE);
         if (near < 0) return;
@@ -9605,8 +9617,16 @@
     function updateMobs(delta) {
       updateTreasure(delta);
       updateTraps(delta);
-      updateSpawning(delta);
-      updateSpawners(delta);
+      if (IS_CREATIVE) {
+        // クリエイティブ: 敵は出ない(動物と海の生き物だけ)。もし敵がいたら消す
+        updateSeaLifeSpawning(delta);
+        updateAnimalSpawning(delta);
+        mobs.filter(m => !m.def.passive && !m.tamed).forEach(m => removeMob(m));
+        if (boss) { boss = null; bossBar.hidden = true; }
+      } else {
+        updateSpawning(delta);
+        updateSpawners(delta);
+      }
 
       const playerFeet = camera.position.y - player.eye;
       const playerCenter = new THREE.Vector3(camera.position.x, playerFeet + 0.9, camera.position.z);
@@ -11659,6 +11679,7 @@
     const HARDNESS = { 0: 0.5, 1: 1.6, 2: 2.6, 3: 3.6, 4: 18 }; // 素手のときの秒数（ツルハシの必要度ごと）
 
     function miningSeconds(def) {
+      if (IS_CREATIVE) return 0.08; // クリエイティブ: ほぼ一瞬でこわせる
       if (def.render === 'cross' || def.torch || def.web) return 0.1; // 草花・松明・クモの巣はすぐ取れる
       const tier = pickaxeTier();
       const base = HARDNESS[def.tier] !== undefined ? HARDNESS[def.tier] : 0.5;
@@ -11762,6 +11783,7 @@
 
       const pos = new THREE.Vector3(target.x, target.y, target.z);
       const give = (id, count = 1) => {
+        if (IS_CREATIVE) return; // クリエイティブは、こわしても何も手に入らない(使い放題だから)
         if (addItem(id, count)) return;
         spawnDroppedItem(id, count, pos.clone()); // 持ち物に入らなければ地面に落ちる
         notifyInventoryFull();
@@ -12197,6 +12219,7 @@
 
     window.addEventListener('contextmenu', e => e.preventDefault());
 
+    let lastSpaceTap = 0;
     window.addEventListener('keydown', (e) => {
       switch (e.code) {
         case 'KeyW':
@@ -12221,6 +12244,15 @@
           if (riding) dismountHorse();
           break;
         case 'Space':
+          if (IS_CREATIVE && !e.repeat) { // クリエイティブ: スペースを 2 回すばやく押すと、空を飛ぶ/やめる
+            const now = performance.now();
+            if (now - lastSpaceTap < 350) {
+              player.flying = !player.flying;
+              player.velocity.y = 0;
+              showToast(player.flying ? '🕊️ 空を飛んでいる（スペースで上、Shift で下。もう 1 回 2 回押すとやめる）' : '🚶 飛ぶのをやめた');
+            }
+            lastSpaceTap = now;
+          }
           if (player.onGround && player.health > 0) {
             player.loud = Math.max(player.loud || 0, 0.8); // 跳ぶと音が出る
             // 跳躍のポーション: 強さ1つにつき1マス高く跳べる
@@ -12765,6 +12797,7 @@
     function consumeHeldItem() {
       const held = inventory[selectedSlot];
       if (!held) return;
+      if (IS_CREATIVE) return; // クリエイティブ: へらない
       held.count--;
       if (held.count <= 0) inventory[selectedSlot] = null;
       renderInventory();
@@ -12778,6 +12811,7 @@
 
     // ツルハシは手に持っているときだけ効果がある（剣と同じ）。防具は持っていれば効く
     function pickaxeTier() {
+      if (IS_CREATIVE) return 4; // クリエイティブは、どのブロックもこわせる
       const def = heldItemDef();
       return def && def.kind === 'pickaxe' ? def.tier : 0;
     }
@@ -13607,7 +13641,7 @@
       const pickaxe = heldPickaxeName();
       const pocket = pickaxe ? null : pocketPickaxe();
       const pickaxeText = pickaxe || (pocket ? `${pocket.name}（手に持つと使える）` : 'ツルハシなし');
-      gearDisplay.textContent = `🛡️ ${armorText} ／ ⛏️ ${pickaxeText}${wandHudText()}`;
+      gearDisplay.textContent = `🛡️ ${armorText} ／ ⛏️ ${pickaxeText}${wandHudText()}${IS_CREATIVE ? ' ／ 🎨 クリエイティブ（スペース 2 回で飛ぶ）' : ''}`;
 
       if (inventoryOpen) refreshScreen();
     }
@@ -13659,8 +13693,31 @@
     }
 
     // E キー・作業台: クラフト / チェスト・かまど: 中身
+    // クリエイティブ: すべてのブロックを、クリックで持ち物に入れられる(使ってもへらない)
+    const creativePanel = document.createElement('div');
+    creativePanel.id = 'creative-panel';
+    creativePanel.hidden = true;
+    if (IS_CREATIVE) {
+      creativePanel.innerHTML = '<h3>🎨 クリエイティブ: ブロックをクリックで持ち物に入れる（使ってもへらない）</h3><div id="creative-list"></div>';
+      const list = creativePanel.querySelector('#creative-list');
+      Object.entries(ITEMS).filter(([, d]) => d.kind === 'block').forEach(([id, d]) => {
+        const b = document.createElement('button');
+        b.textContent = d.emoji;
+        b.title = d.name;
+        b.style.background = d.color || '#555';
+        b.addEventListener('click', () => {
+          if (countItem(id) > 0) return showToast(`${d.name} はもう持っている`);
+          if (!addItem(id, 1)) showToast('🎒 持ち物がいっぱい。いらないものを捨てよう');
+          else renderInventory();
+        });
+        list.appendChild(b);
+      });
+      inventoryScreen.querySelector('.inv-window').appendChild(creativePanel);
+    }
+
     function openInventoryScreen(container = null) {
       inventoryOpen = true;
+      creativePanel.hidden = !IS_CREATIVE || !!container;
       openContainer = container;
       craftSize = isNearCraftingTable() ? 3 : 2;
       const titles = { chest: '📦 チェスト', furnace: '🏭 かまど', enchant: '✨ エンチャント台', brew: '⚗️ 醸造台', trade: '🤝 村人と交換' };
@@ -16541,7 +16598,8 @@
       if (player.slowTimer > 0) speedFactor *= 0.6;
       if (isBlocking()) speedFactor *= 0.4; // 盾で守っているあいだはゆっくり
       // Shift で そっと歩く（遅いかわりに、音で気づく敵（深淵）に気づかれにくい）
-      if (keys.sneak && !riding) speedFactor *= 0.45;
+      if (keys.sneak && !riding && !player.flying) speedFactor *= 0.45;
+      if (player.flying) speedFactor *= 2.2; // 空を飛ぶのは速い
       if (riding) speedFactor *= RIDE_SPEED;
       const walking = keys.forward || keys.backward || keys.left || keys.right;
       player.loud = Math.max(0, (player.loud || 0) - delta);
@@ -16613,7 +16671,11 @@
       player.edgeWarned = atEdge;
 
       // 重力 & 垂直移動（速く落ちても床をすり抜けないように、小さく分けて動かす）
-      if (player.gliding) {
+      if (IS_CREATIVE && player.flying) {
+        player.velocity.y = keys.jump ? 7 : keys.sneak ? -7 : 0;
+        player.gliding = false;
+        player.fallFrom = camera.position.y - player.eye;
+      } else if (player.gliding) {
         // 下を向くと速く落ち、上を向くとほとんど落ちない(のぼりはしない)
         player.velocity.y = THREE.MathUtils.clamp(lookDirection.y * 9 - 1.2, -9, -0.4);
         player.fallFrom = camera.position.y - player.eye; // 滑空したぶんは落下ダメージにならない
@@ -16676,7 +16738,10 @@
       }
 
       // 奈落落下時
-      if (camera.position.y < BEDROCK_Y - 15) {
+      if (IS_CREATIVE && camera.position.y < BEDROCK_Y - 10) { // クリエイティブは落ちても死なない: 地面にもどす
+        placePlayerOnGround(camera.position.x, camera.position.z);
+        player.velocity.y = 0;
+      } else if (camera.position.y < BEDROCK_Y - 15) {
         damagePlayer(inSky() ? 999 : 20); // 天空の島から落ちたら、助からない
       }
     }
@@ -16841,7 +16906,7 @@
         else recoverVillages();
       }
       daylight = daylightAt(timeOfDay);
-      updateBloodMoon();
+      if (!IS_CREATIVE) updateBloodMoon();
 
       updateCloudSea(delta);
 
@@ -17006,8 +17071,7 @@
         updateCircuits(delta);
         updatePets(delta);
         updateAtmosphere(delta);
-        updateBossTrigger();
-        updateLairTrigger();
+        if (!IS_CREATIVE) { updateBossTrigger(); updateLairTrigger(); }
         updateBossEffects(delta);
         updateMap(delta);
         updateDroppedItems(delta);
@@ -17720,6 +17784,7 @@
           detail = info
             ? `📅 ${info.day} 日目　⏱️ ${formatDuration(info.play)}　${info.where}　🗺️ ${info.size}×${info.size}${info.cleared ? '　🐲クリア' : ''}${info.king ? '　👑' : ''}<br>💾 ${new Date(info.savedAt).toLocaleString('ja-JP')}`
             : 'まだセーブしていない、新しいワールド';
+          if (worldsMeta.modes[n] === 'creative') detail = `🎨 クリエイティブ　${detail}`;
           buttons = `${current
             ? '<button class="btn-sub btn-play" data-act="continue">▶ このワールドであそぶ</button>'
             : `<button class="btn-sub btn-play" data-act="play" data-slot="${n}">▶ あそぶ</button>`}
@@ -17727,7 +17792,8 @@
             <button class="btn-sub btn-danger" data-act="delete" data-slot="${n}">🗑️ 消す</button>`;
         } else {
           detail = '（からっぽ）';
-          buttons = `<button class="btn-sub" data-act="create" data-slot="${n}">🆕 新しいワールドを作る</button>`;
+          buttons = `<button class="btn-sub" data-act="create" data-slot="${n}">🆕 新しいワールドを作る</button>
+            <button class="btn-sub" data-act="create-creative" data-slot="${n}">🎨 クリエイティブで作る</button>`;
         }
         rows.push(`<div class="world-row${current ? ' current' : ''}${info || current ? '' : ' empty'}">
           <div class="world-info"><div class="world-name">${n}. ${info || current ? name : '空きスロット'}${current ? '　<span style="color:#55ff55;font-size:13px">← いまのワールド</span>' : ''}</div>
@@ -17779,10 +17845,13 @@
         closeWorlds();
       } else if (act === 'play') {
         switchWorld(n);
-      } else if (act === 'create') {
-        const name = prompt('新しいワールドの名前は？', `ワールド ${n}`);
+      } else if (act === 'create' || act === 'create-creative') {
+        const creative = act === 'create-creative';
+        const name = prompt(creative ? '新しいクリエイティブワールドの名前は？（ブロック使い放題・空を飛べる・敵が出ない）' : '新しいワールドの名前は？', creative ? `つくるワールド ${n}` : `ワールド ${n}`);
         if (name === null) return;
         worldsMeta.names[n] = name.trim().slice(0, 24) || `ワールド ${n}`;
+        if (creative) worldsMeta.modes[n] = 'creative';
+        else delete worldsMeta.modes[n];
         switchWorld(n);
       } else if (act === 'rename') {
         const name = prompt('ワールドの名前を変える', worldName(n));
@@ -17803,6 +17872,7 @@
           // 保存場所が使えないときは何もしない
         }
         delete worldsMeta.names[n];
+        delete worldsMeta.modes[n];
         storeWorldsMeta();
         if (current) {
           saveDisabled = true;
@@ -18074,7 +18144,7 @@
       };
       // 2026-12-05 追加のテスト用フック
       Object.assign(window.game, {
-        BLOCKS, keys, hasGlider, castWand, cycleWandSpell, updateFireballs, WAND_SPELLS, spendXp, totalXp, fireballs, healPlayer, placeHeldBlock, targetPlaceCell, lookDirection, get selectedSlot() { return selectedSlot; }, getEyeInfo: () => ({ eye: player.eye })
+        BLOCKS, keys, IS_CREATIVE, hasGlider, castWand, cycleWandSpell, updateFireballs, WAND_SPELLS, spendXp, totalXp, fireballs, healPlayer, placeHeldBlock, targetPlaceCell, lookDirection, get selectedSlot() { return selectedSlot; }, getEyeInfo: () => ({ eye: player.eye })
       });
     }
 
