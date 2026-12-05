@@ -131,7 +131,7 @@ Three.js を使った、ブラウザで動く 3D ボクセルゲーム(マイン
   **天空の王**(2026-12-05)は城の玉座の間のボス。`registerLair('sky_king', SKY, ...)` を `buildSkyCastle` の中で呼ぶ(乱数は使わない。宝箱は玉座の右どなり。
   すみかの `spawn` で玉座の前に出す)。動きは `updateSkyKing`。騎士は `summonKnights`(玉座の間の中だけに出す。形態ごとの数は `KING_SUMMON`)、
   騎士が `KING_SHIELD_KNIGHTS` 体以上いると `kingShielded` で `hitMob` のダメージが半分(水色の玉 `shieldMesh`)。剣は `mob.slash` で振りかぶってから当たる。
-  第 2 形態から `kingBlink`(背中に瞬間移動)、最終形態は `rainAttack`。覚醒はしない(`updateLairTrigger` は `REMATCH_REWARDS` にあるボスだけ覚醒させる)。
+  第 2 形態から `kingBlink`(背中に瞬間移動)、最終形態は `rainAttack`。**覚醒する**(2026-12-05。`REMATCH_REWARDS.sky_king`)。覚醒した王は `awakenKnight` で金色の「覚醒した騎士」(`knight.awakenedKnight`。体力 2 倍・`power` 1.6 倍・速さ 1.15 倍)を呼び、`max` も +1。光の盾は覚醒した王にも効く。ほうびは光の大王の剣 `radiant_blade`・雷撃 3 の本。
   **雲の海**(2026-11-07)は `cloudSeaLayers`(高さ -34 と -27 の板 2 枚。島のいちばん下は -14 くらい)。`updateCloudSea` がカメラの真下に動かし、絵だけカメラの位置ぶんずらすので雲は止まって見える。島の内がわに立つと足もとの雲は地面のかげにかくれるので、カメラを囲む輪 `cloudSeaHorizon` に地平線の雲の山をかいて、どこからでも見えるようにしてある。見た目だけで当たり判定もセーブも無い。つきぬけて落ちると -55 で助からない。
   エンダーマンは `neutral`(なぐるまで気づかない)・`teleports`(`teleportMob`)。エンダーパールは `throwPearl` / `updatePearls`。
   セーブは `sky`(異世界と同じ形。行くまでは `pendingDimSaves[SKY]` にためる)。
@@ -184,6 +184,8 @@ Three.js を使った、ブラウザで動く 3D ボクセルゲーム(マイン
   地面に落ちているアイテムは `droppedItems`(これだけはセーブしない)。
 
 ## 現在地 (2026-12-05 時点)
+
+- **覚醒した天空の王(2026-12-05)**。ドラゴンをたおしたあと、玉座の間に入ると金色の王が目を覚まし、覚醒した騎士を呼ぶ。**構文チェックのみ。ブラウザでは未確認(強さも)**
 
 | ブランチ | 状態 |
 | --- | --- |

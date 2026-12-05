@@ -8506,7 +8506,8 @@
       spider_queen: { items: [['queen_bow', 1, { power: 7 }], ['diamond', 10], ['ender_pearl', 8]], book: { multishot: 1 } },
       mummy: { items: [['pharaoh_crown', 1], ['diamond', 12], ['emerald', 20]], book: { protection: 6 } },
       nether_dragon: { items: [['dragon_blade', 1], ['diamond', 20], ['golden_apple', 6]], book: { sharpness: 7 } },
-      elder_guardian: { items: [['abyss_trident', 1, { loyalty: 3, channeling: 1, impaling: 5 }], ['diamond', 14], ['heart_of_sea', 3]], book: { impaling: 7 } }
+      elder_guardian: { items: [['abyss_trident', 1, { loyalty: 3, channeling: 1, impaling: 5 }], ['diamond', 14], ['heart_of_sea', 3]], book: { impaling: 7 } },
+      sky_king: { items: [['radiant_blade', 1, { sharpness: 7, life_steal: 1 }], ['diamond', 24], ['star_shard', 8]], book: { thunder: 3 } }
     };
     let rematch = { defeated: {} };
     const rematchOpen = () => !!lairsDefeated.sky_dragon;
@@ -9148,8 +9149,20 @@
     const KING_SHIELD_KNIGHTS = 2;
     const KING_SUMMON = { every: [11, 8, 6], count: [2, 3, 4], max: [3, 5, 6] }; // 形態ごと
     const kingKnights = mob => mobs.filter(m => m.minionOf === mob && m.type === 'sky_knight').length;
-    const kingShielded = mob => mob.type === 'sky_king' && !mob.awakened && kingKnights(mob) >= KING_SHIELD_KNIGHTS;
+    const kingShielded = mob => mob.type === 'sky_king' && kingKnights(mob) >= KING_SHIELD_KNIGHTS;
     const kingShieldMat = new THREE.MeshBasicMaterial({ color: 0x9ae8ff, transparent: true, opacity: 0.22, depthWrite: false });
+
+    // 覚醒した王が呼ぶ「覚醒した騎士」（体力 2 倍・攻撃 1.6 倍・少し速い・金色）
+    const AWAKEN_KNIGHT_HEALTH = 2;
+    function awakenKnight(knight) {
+      knight.awakenedKnight = true;
+      knight.health = Math.round(knight.health * AWAKEN_KNIGHT_HEALTH);
+      knight.power *= AWAKEN_POWER;
+      knight.speed *= 1.15;
+      knight.tint = new THREE.Color(1.3, 1.1, 0.55);
+      setMobColor(knight, knight.tint);
+      knight.group.scale.multiplyScalar(1.1);
+    }
 
     // 騎士を、玉座の間の中のあいている所に呼ぶ（部屋の外の空中に出ないように）
     function summonKnights(mob, count, max) {
@@ -9166,12 +9179,13 @@
         const knight = createMob('sky_knight', x, y, z);
         knight.minionOf = mob;
         knight.aggro = true;
-        spawnParticles(new THREE.Vector3(x, y + 1, z), 0x9ae8ff, 18, 3);
+        if (mob.awakened) awakenKnight(knight);
+        spawnParticles(new THREE.Vector3(x, y + 1, z), mob.awakened ? 0xffd75a : 0x9ae8ff, 18, 3);
         spawned++;
       }
       if (spawned > 0) {
         playSound('roar');
-        showToast(`👑 天空の王が騎士を ${spawned} 体呼んだ！${kingKnights(mob) >= KING_SHIELD_KNIGHTS ? '（騎士がいるあいだ、王は光の盾で守られる）' : ''}`);
+        showToast(`👑 ${mob.awakened ? '覚醒した' : ''}天空の王が${mob.awakened ? '⚡覚醒した騎士' : '騎士'}を ${spawned} 体呼んだ！${kingKnights(mob) >= KING_SHIELD_KNIGHTS ? '（騎士がいるあいだ、王は光の盾で守られる）' : ''}`);
       }
     }
 
@@ -9248,7 +9262,7 @@
       // 騎士を呼ぶ
       if (mob.summonTimer <= 0) {
         mob.summonTimer = KING_SUMMON.every[form - 1] * (mob.awakened ? 0.8 : 1);
-        summonKnights(mob, KING_SUMMON.count[form - 1], KING_SUMMON.max[form - 1]);
+        summonKnights(mob, KING_SUMMON.count[form - 1], KING_SUMMON.max[form - 1] + (mob.awakened ? 1 : 0));
       }
 
       // 光の剣を投げる / 近いときは地面をたたいて衝撃波（ジャンプでよける）
@@ -10690,6 +10704,8 @@
       dragon_blade: { name: '竜王の剣', kind: 'sword', damage: 64, color: '#ff3a8a', emoji: '⚔️', stack: 1, durability: 3000, legend: true },
       // 天空の王だけが落とす
       king_sword: { name: '天空王の剣', kind: 'sword', damage: 72, color: '#9ae8ff', emoji: '🗡️', stack: 1, durability: 3500, legend: true },
+      // 覚醒した天空の王だけが落とす
+      radiant_blade: { name: '光の大王の剣', kind: 'sword', damage: 90, color: '#ffe27a', emoji: '🗡️', stack: 1, durability: 4000, legend: true },
       king_armor: { name: '天空王のよろい', kind: 'armor', protection: 0.82, color: '#e0c050', emoji: '🥋', stack: 1, durability: 2000, legend: true }
     };
     // 色つきブロックと染料
@@ -14726,7 +14742,7 @@
       { id: 'dragon_egg', emoji: '🥚', name: 'ドラゴンのたまご', desc: 'ドラゴンのたまごを手に入れる', check: () => seenItems.has('dragon_egg') },
       { id: 'rematch', emoji: '⚡', name: '覚醒をこえて', desc: '覚醒したボスを 1 体たおす', check: () => Object.keys(rematch.defeated).length >= 1 },
       { id: 'legend', emoji: '🗡️', name: '伝説の武器', desc: '覚醒したボスから伝説の武器か防具を手に入れる', check: () => Object.keys(ITEMS).some(id => ITEMS[id].legend && seenItems.has(id)) },
-      { id: 'rematch_all', emoji: '🌟', name: '真のボスマスター', desc: '覚醒したボスを 7 体ぜんぶたおす', check: () => Object.keys(REMATCH_REWARDS).every(type => rematch.defeated[type]) },
+      { id: 'rematch_all', emoji: '🌟', name: '真のボスマスター', desc: '覚醒したボスを 8 体ぜんぶたおす', check: () => Object.keys(REMATCH_REWARDS).every(type => rematch.defeated[type]) },
       { id: 'nether', emoji: '🌋', name: '異世界へようこそ', desc: '異世界ゲートをくぐる', check: () => stats.portalTrips >= 1 },
       { id: 'level_10', emoji: '⭐', name: 'レベル 10', desc: '経験値のレベルを 10 にする', check: () => stats.maxLevel >= 10 },
       { id: 'level_30', emoji: '🌠', name: 'レベル 30', desc: '経験値のレベルを 30 にする', check: () => stats.maxLevel >= 30 },
