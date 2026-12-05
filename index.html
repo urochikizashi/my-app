@@ -9353,6 +9353,7 @@
               pos.y > feetY - f.size * 0.5 && pos.y < feetY + player.bodyHeight + f.size * 0.5;
           } else {
             target = mobs.find(m => {
+              if (f.wandDamage && (m.tamed || (m.def && m.def.villager))) return false; // 魔法は仲間や村人に当たらない
               const mp = m.group.position;
               return Math.abs(pos.x - mp.x) < m.radius + hitR && Math.abs(pos.z - mp.z) < m.radius + hitR &&
                 pos.y > mp.y - 0.3 && pos.y < mp.y + m.height + 0.3;
@@ -9364,7 +9365,8 @@
         const at = pos.clone();
         removeFireball(i);
         // 打ち返した火の玉は強い（ガストは一発でたおせる）
-        if (target) hitMob(target, Math.max(40, f.damage * 4), at);
+        if (target) hitMob(target, f.wandDamage || Math.max(40, f.damage * 4), at);
+        if (target && f.wandDamage) setMobOnFire(target, 3);
         if (f.blast > 0) {
           fireballBlast(at, f);
         } else {
@@ -9627,6 +9629,11 @@
           if (mob.hitFlashTimer <= 0) setMobColor(mob, mob.tint);
         }
         if (mob.attackCooldown > 0) mob.attackCooldown -= delta;
+        if (mob.iceTimer > 0) { // 氷の魔法でこおっている: 動けず、こうげきもできない
+          mob.iceTimer -= delta;
+          mob.attackCooldown = Math.max(mob.attackCooldown || 0, 0.3);
+          if (mob.iceTimer <= 0) setMobColor(mob, mob.tint);
+        }
 
         mob.moveX = 0;
         mob.moveZ = 0;
@@ -9874,6 +9881,7 @@
         // 赤い月の夜は、近くの村人をおそう
         if (((bloodMoon.active && mob.bloodMoon) || mob.raider) && mob.def.ai === 'melee') raidVillagers(mob, delta, flatDist);
 
+        if (mob.iceTimer > 0) { mob.moveX = 0; mob.moveZ = 0; }
         if (!mob.rider) moveMob(mob, delta);
       });
 
@@ -11871,6 +11879,101 @@
       }
     }
 
+    /* --- 魔法の杖(2026-12-05) --- */
+    // 経験値を使って魔法をうつ。R キーで魔法をえらぶ。経験値は、足りなければレベルをくずして使う
+    const WAND_SPELLS = [
+      { key: 'fire', name: '火の玉', emoji: '🔥', cost: 3 },
+      { key: 'heal', name: '回復', emoji: '💚', cost: 6 },
+      { key: 'ice', name: '氷', emoji: '❄️', cost: 3 }
+    ];
+    let wandSpell = 0;
+    let wandCooldown = 0;
+
+    function totalXp() {
+      let t = xpPoints;
+      for (let l = 0; l < xpLevel; l++) t += xpNeeded(l);
+      return t;
+    }
+
+    // 経験値を points だけ使う。足りなければ false（何も減らさない）
+    function spendXp(points) {
+      if (totalXp() < points) return false;
+      xpPoints -= points;
+      while (xpPoints < 0 && xpLevel > 0) {
+        xpLevel--;
+        xpPoints += xpNeeded(xpLevel);
+      }
+      updateXpUI();
+      return true;
+    }
+
+    function cycleWandSpell() {
+      wandSpell = (wandSpell + 1) % WAND_SPELLS.length;
+      const sp = WAND_SPELLS[wandSpell];
+      showToast(`🪄 魔法: ${sp.emoji} ${sp.name}（経験値 ${sp.cost} ぶん使う）`);
+      renderInventory();
+    }
+
+    function wandHudText() {
+      const d = heldItemDef();
+      if (!d || d.kind !== 'wand') return '';
+      const sp = WAND_SPELLS[wandSpell];
+      return ` ／ 🪄 ${sp.emoji}${sp.name}（R で切りかえ）`;
+    }
+
+    function castWand() {
+      const now = performance.now();
+      if (now < wandCooldown) return;
+      const sp = WAND_SPELLS[wandSpell];
+      if (sp.key === 'heal' && player.health >= player.maxHealth) return showToast('❤️ 体力はいっぱいです');
+      if (!spendXp(sp.cost)) return showToast(`⭐ 経験値が足りない（${sp.name}は ${sp.cost} ぶん。敵をたおしたり鉱石を掘ったりすると増える）`);
+      wandCooldown = now + 600;
+      wearItem(selectedSlot);
+      swingHand();
+      camera.getWorldDirection(lookDirection);
+      const power = 1 + Math.min(xpLevel, 20) * 0.05; // レベルが高いと少し強い
+      if (sp.key === 'fire') {
+        const from = camera.position.clone().addScaledVector(lookDirection, 0.8);
+        launchFireball(null, from, camera.position.clone().addScaledVector(lookDirection, 20), { speed: 24, damage: 6, size: 0.35 });
+        const f = fireballs[fireballs.length - 1];
+        f.reflected = true; // 敵に当たる火の玉
+        f.wandDamage = Math.round(16 * power);
+        playSound('explosion');
+      } else if (sp.key === 'heal') {
+        healPlayer(Math.round(8 * power));
+        spawnParticles(camera.position.clone().add(new THREE.Vector3(0, -0.6, 0)), 0x6aff8a, 18, 2.5);
+        playSound('eat');
+        showToast('💚 回復の魔法！');
+      } else {
+        // 氷: まっすぐ前の敵に当てて、4秒こおらせる(ボスは動きが止まらず、ダメージだけ)
+        let best = null;
+        for (const m of mobs) {
+          if (m.health <= 0 || m.tamed || (m.def && m.def.villager)) continue;
+          const c = m.group.position.clone().add(new THREE.Vector3(0, m.height / 2, 0));
+          const to = c.clone().sub(camera.position);
+          const along = to.dot(lookDirection);
+          if (along < 0.5 || along > 22) continue;
+          const off = to.clone().addScaledVector(lookDirection, -along).length();
+          if (off > m.radius + 0.7 + along * 0.04) continue;
+          if (!best || along < best.along) best = { m, along, c };
+        }
+        // 氷のつぶ
+        for (let d = 1; d < (best ? best.along : 12); d += 1.5) {
+          spawnParticles(camera.position.clone().addScaledVector(lookDirection, d), 0xbfe8ff, 2, 0.6);
+        }
+        if (best) {
+          const m = best.m;
+          hitMob(m, Math.round(8 * power), best.c);
+          if (m.health > 0 && !m.def.boss) {
+            m.iceTimer = 4;
+            setMobColor(m, 0x9ad8ff);
+          }
+          spawnParticles(best.c, 0xffffff, 16, 3);
+        }
+        playSound('hurt');
+      }
+    }
+
     function useItem() {
       const held = inventory[selectedSlot];
       const item = held ? ITEMS[held.id] : null;
@@ -11988,6 +12091,7 @@
         return;
       }
       if (item.kind === 'bow') return shootPlayerArrow();
+      if (item.kind === 'wand') return castWand();
       if (item.kind === 'shield') return; // 右クリックを押しているあいだ守る
       if (item.kind === 'bucket') return useBucket(item);
       if (!t) return;
@@ -12116,6 +12220,9 @@
         case 'Escape':
           if (inventoryOpen) closeInventoryScreen(false);
           if (codexOpen) closeCodex(false);
+          break;
+        case 'KeyR':
+          if (controls.isLocked && (heldItemDef() || {}).kind === 'wand') cycleWandSpell();
           break;
         case 'KeyL':
           // 実績と図鑑
@@ -12351,6 +12458,7 @@
     });
 
     // 階段・半ブロック・フェンス・色つきガラス
+    ITEMS.magic_wand = { name: '魔法の杖', kind: 'wand', color: '#c08aff', emoji: '🪄', stack: 1, durability: 400 };
     ITEMS.planks_stairs = { name: '木の階段', kind: 'block', block: STAIR_BASE, stairItem: true, color: '#b8894f', emoji: '🪜' };
     ITEMS.stone_stairs = { name: '石の階段', kind: 'block', block: STAIR_BASE + 4, stairItem: true, color: '#808080', emoji: '🪜' };
     ITEMS.planks_slab = { name: '木の半ブロック', kind: 'block', block: SLAB_PLANKS, color: '#b8894f', emoji: '▬' };
@@ -12692,6 +12800,7 @@
       ...BED_COLORS.map(c => shaped(`${c.key}_bed`, 1, ['WWW', 'PPP'], { W: `wool_${c.key}`, P: 'planks' })),
       // 羊毛は染料で色を変えられる(白い羊毛 + 染料)
       ...['red', 'yellow', 'blue', 'green', 'black'].map(k => shapeless(`wool_${k}`, 1, ['wool_white', `${k}_dye`])),
+      shaped('magic_wand', 1, ['..D', '.K.', 'K..'], { D: 'diamond', K: 'stick' }),
       shaped('planks_stairs', 4, ['P..', 'PP.', 'PPP'], { P: 'planks' }),
       shaped('stone_stairs', 4, ['S..', 'SS.', 'SSS'], { S: 'stone' }),
       shaped('planks_slab', 6, ['PPP'], { P: 'planks' }),
@@ -13423,7 +13532,7 @@
       const pickaxe = heldPickaxeName();
       const pocket = pickaxe ? null : pocketPickaxe();
       const pickaxeText = pickaxe || (pocket ? `${pocket.name}（手に持つと使える）` : 'ツルハシなし');
-      gearDisplay.textContent = `🛡️ ${armor ? `${armor.name}（ダメージ -${Math.round(armor.protection * 100)}%）` : '防具なし'} ／ ⛏️ ${pickaxeText}`;
+      gearDisplay.textContent = `🛡️ ${armor ? `${armor.name}（ダメージ -${Math.round(armor.protection * 100)}%）` : '防具なし'} ／ ⛏️ ${pickaxeText}${wandHudText()}`;
 
       if (inventoryOpen) refreshScreen();
     }
@@ -17231,7 +17340,7 @@
       ['🧱 ブロック', def => def.kind === 'block'],
       ['🔩 材料', def => def.kind === 'material'],
       ['🍖 食べ物', def => def.kind === 'food'],
-      ['⚔️ 武器と防具', def => def.kind === 'sword' || def.kind === 'armor'],
+      ['⚔️ 武器と防具', def => def.kind === 'sword' || def.kind === 'armor' || def.kind === 'wand'],
       ['🧰 道具', def => ['pickaxe', 'hoe', 'bow', 'shield', 'bucket', 'bag', 'igniter', 'bottle', 'seeds', 'book', 'eye', 'pearl', 'tmap'].includes(def.kind)],
       ['🧪 ポーション', def => def.kind === 'potion']
     ];
@@ -17872,7 +17981,7 @@
       };
       // 2026-12-05 追加のテスト用フック
       Object.assign(window.game, {
-        BLOCKS, keys, placeHeldBlock, targetPlaceCell, lookDirection, get selectedSlot() { return selectedSlot; }, getEyeInfo: () => ({ eye: player.eye })
+        BLOCKS, keys, castWand, cycleWandSpell, updateFireballs, WAND_SPELLS, spendXp, totalXp, fireballs, healPlayer, placeHeldBlock, targetPlaceCell, lookDirection, get selectedSlot() { return selectedSlot; }, getEyeInfo: () => ({ eye: player.eye })
       });
     }
 
