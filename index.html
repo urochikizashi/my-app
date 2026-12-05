@@ -2590,6 +2590,45 @@
       ctx.fillRect(5, 5, 6, 6);
     });
 
+    // 深淵のブロック
+    textures.abyssStone = createPixelTexture(ctx => {
+      speckle(ctx, '#2a2438', ['#1c1828', '#3a3250'], 60);
+    });
+    textures.glowShroom = createPixelTexture(ctx => {
+      speckle(ctx, '#3ad8c8', ['#8af8e8', '#1a9a98'], 55);
+      ctx.fillStyle = '#d8fff8';
+      ctx.fillRect(3, 4, 2, 2);
+      ctx.fillRect(10, 9, 3, 3);
+      ctx.fillRect(6, 12, 2, 2);
+    });
+    textures.abyssRift = createPixelTexture(ctx => {
+      speckle(ctx, '#140826', ['#5a1a9a', '#b070ff'], 70);
+      ctx.fillStyle = '#d8a8ff';
+      ctx.fillRect(0, 0, 16, 1);
+      ctx.fillRect(0, 15, 16, 1);
+      ctx.fillRect(0, 0, 1, 16);
+      ctx.fillRect(15, 0, 1, 16);
+      ctx.fillRect(6, 6, 4, 4);
+    });
+    textures.mushStem = createPixelTexture(ctx => {
+      speckle(ctx, '#d8d0e0', ['#f4eef8', '#b0a4c0'], 40);
+    });
+
+    // 砂漠の神殿のワナ: 床のワナはふつうの砂の床とほとんど同じ色（よく見るとちょっとだけ ちがう）
+    textures.trapFloor = createPixelTexture(ctx => {
+      speckle(ctx, '#d6c98a', ['#e4d89c', '#c4b678'], 40);
+      ctx.fillStyle = '#c0b274';
+      ctx.fillRect(0, 7, 16, 1);
+      ctx.fillRect(7, 0, 1, 16);
+    });
+    textures.arrowTrap = createPixelTexture(ctx => {
+      speckle(ctx, '#7a6a48', ['#8a7a58', '#6a5a3a'], 40);
+      ctx.fillStyle = '#1a1208';
+      ctx.fillRect(5, 5, 6, 6);
+      ctx.fillStyle = '#3a2a10';
+      ctx.fillRect(7, 7, 2, 2);
+    });
+
     /* --- Block Definitions & Texture Atlas --- */
     // 地形はチャンク（16×16列）ごとに「見えている面」だけをまとめて描く。
     // そのために全ブロックの絵を1枚の画像（アトラス）に並べ、面ごとにどの絵を使うかを決める
@@ -2608,7 +2647,8 @@
       'endStone', 'skyBrick', 'frameTop', 'frameTopEye', 'frameSide', 'skyPortal', 'skyGateway', 'dragonEgg',
       'gravel', 'seagrass', 'kelp', 'coralPink', 'coralOrange', 'coralPurple',
       'prismarine', 'prismarineBricks', 'darkPrismarine', 'seaLantern',
-      'dripstone', 'amethyst', 'amethystBlock'
+      'dripstone', 'amethyst', 'amethystBlock',
+      'abyssStone', 'glowShroom', 'abyssRift', 'mushStem', 'trapFloor', 'arrowTrap'
     ];
     const ATLAS_COLS = 8;
     const ATLAS_ROWS = Math.ceil(ATLAS_TILES.length / ATLAS_COLS);
@@ -2741,6 +2781,12 @@
       91: { name: '鍾乳石', tiles: same('dripstone'), tier: 1, drop: 'dripstone', map: '#9a8c7c' },
       92: { name: '紫水晶', tiles: same('amethyst'), tier: 2, drop: 'amethyst_shard', light: true, map: '#a86ae8' },
       93: { name: '紫水晶のブロック', tiles: same('amethystBlock'), tier: 1, drop: 'amethyst_block', light: true, map: '#c89aff' },
+      94: { name: '深淵の石', tiles: same('abyssStone'), tier: 1, drop: 'abyss_stone', map: '#2a2438' },
+      95: { name: '光るキノコ', tiles: same('glowShroom'), tier: 0, drop: 'glow_mushroom', light: true, map: '#3ad8c8' },
+      96: { name: '深淵の裂け目', tiles: same('abyssRift'), tier: 99, light: true, blastProof: true, abyssRift: true, map: '#7a2ad8' },
+      98: { name: 'あやしい砂の床', tiles: same('trapFloor'), tier: 0, drop: 'sand', trapFloor: true, map: '#d6c98a' },
+      99: { name: '矢のワナ', tiles: same('arrowTrap'), tier: 1, drop: 'stone', arrowTrap: true, map: '#7a6a48' },
+      97: { name: 'キノコの柄', tiles: same('mushStem'), tier: 0, drop: 'mushroom_stem', map: '#d8d0e0' },
       63: { name: '異世界のゲート', tiles: same('portal'), tier: 99, seeThrough: true, solid: false, light: true, portal: true, render: 'glass', map: '#9a4aff' }
     };
     const GRASS = 1;
@@ -2807,6 +2853,12 @@
     const DRIPSTONE = 91;
     const AMETHYST = 92;
     const AMETHYST_BLOCK = 93;
+    const ABYSS_STONE = 94;
+    const GLOW_MUSHROOM = 95;
+    const ABYSS_RIFT = 96;   // 深淵への入口・出口（上に立つと行き来できる）
+    const MUSH_STEM = 97;
+    const TRAP_FLOOR = 98;  // 踏むとくずれる床（下は落とし穴）
+    const ARROW_TRAP = 99;  // 近づくと矢を撃つ壁
     const STONE_BRICKS = 23;
     const CHEST = 24; // ダンジョンの宝箱
     const COBWEB = 25;
@@ -3010,13 +3062,15 @@
     const OVERWORLD = 0;
     const NETHER = 1;
     const SKY = 2; // 天空の島（3 つ目の世界）
+    const ABYSS = 3; // 深淵（4 つ目の世界。表の世界の岩盤の下）
     let currentDim = OVERWORLD;
-    const dimensions = [null, null, null];
+    const dimensions = [null, null, null, null];
     // セーブから読んだ異世界・天空の島の中身。はじめてその世界へ行ったときに入れる
     // （地形は、行くまで作らない。行かない人のぶんまで作ると重いので）
-    const pendingDimSaves = [null, null, null];
+    const pendingDimSaves = [null, null, null, null];
     const inNether = () => currentDim === NETHER;
     const inSky = () => currentDim === SKY;
+    const inAbyss = () => currentDim === ABYSS;
 
     function blockKey(x, y, z) {
       return `${x},${y},${z}`;
@@ -3626,6 +3680,7 @@
       plains: { name: '草原', emoji: '🌿' },
       forest: { name: '森', emoji: '🌲' },
       desert: { name: '砂漠', emoji: '🏜️' },
+      jungle: { name: 'ジャングル', emoji: '🌴' },
       snow: { name: '雪原', emoji: '❄️' },
       mountain: { name: '山', emoji: '⛰️' },
       // 外の海（まん中の陸地のまわりにだけある）
@@ -3647,7 +3702,21 @@
 
     const nearStart = (x, z) => Math.hypot(x, z) < 14; // スタート地点のまわりは草原
 
+    // ジャングル: 森のなかでも、とくにしめり気が強い所（森の木の生え方などは今までどおり。
+    // 生成が終わったあとの「表示と敵」だけで ジャングル になる。中身は generateJungle が足す）
+    let jungleActive = false;
+    const isJungleSpot = (x, z) => {
+      if (Math.hypot(x, z) < 40) return false;
+      const b = biomeValues(x, z);
+      return b.moisture > 0.62 && b.temperature > -0.45 && b.temperature < 0.5 && b.mountain <= 0.25;
+    };
+
     function biomeAt(x, z) {
+      const base = baseBiomeAt(x, z);
+      return jungleActive && base === 'forest' && isJungleSpot(x, z) ? 'jungle' : base;
+    }
+
+    function baseBiomeAt(x, z) {
       if (nearStart(x, z)) return 'plains';
       if (outerDistance(x, z) > 0 && oceanFactor(x, z) > 0) {
         const y = surfaceHeight(x, z);
@@ -3842,6 +3911,8 @@
       HALF_SIZE = ARRAY_HALF;
       generateOuterLands();
       generateCaverns(); // 大洞窟と渓谷は、さらにそのあと（別の乱数）
+      generateAbyssRifts(); // 深淵への入口は、ほんとうにいちばん最後（別の乱数）
+      generateJungleAndTemples(); // ジャングルと砂漠の神殿（別の乱数。ここまでの生成は baseBiomeAt で見る）
     }
 
     // 深いところに溶岩の池を作る（まわりの石をくりぬいて、そこに溶岩をためる）
@@ -4011,8 +4082,8 @@
     const LOOT = {
       cabin: [['bread', 0.7, 1, 3], ['apple', 0.7, 1, 3], ['seeds', 0.6, 1, 4], ['planks', 0.6, 3, 8],
               ['coal', 0.5, 1, 4], ['iron', 0.4, 1, 3], ['wood_pickaxe', 0.3, 1, 1], ['bucket', 0.15, 1, 1]],
-      well:  [['iron', 0.6, 1, 3], ['gold', 0.3, 1, 2], ['bucket', 0.25, 1, 1], ['apple', 0.5, 1, 2]],
-      ruin:  [['string', 0.7, 1, 4], ['rotten_meat', 0.6, 1, 3], ['coal', 0.6, 1, 5], ['iron', 0.5, 1, 4],
+      well:  [['treasure_map', 0.25, 1, 1], ['iron', 0.6, 1, 3], ['gold', 0.3, 1, 2], ['bucket', 0.25, 1, 1], ['apple', 0.5, 1, 2]],
+      ruin:  [['treasure_map', 0.25, 1, 1], ['string', 0.7, 1, 4], ['rotten_meat', 0.6, 1, 3], ['coal', 0.6, 1, 5], ['iron', 0.5, 1, 4],
               ['wood_sword', 0.3, 1, 1], ['stone_pickaxe', 0.25, 1, 1], ['apple', 0.4, 1, 2]],
       pyramid: [['gold', 0.8, 2, 6], ['iron', 0.7, 2, 6], ['diamond', 0.25, 1, 2], ['golden_apple', 0.2, 1, 1],
                 ['iron_armor', 0.2, 1, 1], ['arrow', 0.5, 3, 8], ['bow', 0.25, 1, 1], ['tnt', 0.3, 1, 2]],
@@ -4025,7 +4096,7 @@
                 ['diamond_pickaxe', 0.12, 1, 1], ['bow', 0.3, 1, 1], ['arrow', 0.5, 4, 10], ['ancient_glyph', 0.5, 2, 4]],
       ancientSecret: [['diamond', 0.9, 2, 5], ['gold', 0.8, 4, 10], ['golden_apple', 0.6, 1, 2], ['diamond_pickaxe', 0.3, 1, 1],
                       ['diamond_sword', 0.25, 1, 1], ['diamond_armor', 0.15, 1, 1]],
-      mineshaft: [['coal', 0.8, 3, 8], ['iron', 0.7, 2, 6], ['gold', 0.35, 1, 3], ['bread', 0.5, 1, 3], ['torch', 0.6, 4, 10],
+      mineshaft: [['treasure_map', 0.3, 1, 1], ['coal', 0.8, 3, 8], ['iron', 0.7, 2, 6], ['gold', 0.35, 1, 3], ['bread', 0.5, 1, 3], ['torch', 0.6, 4, 10],
                   ['ladder', 0.4, 3, 8], ['stone_pickaxe', 0.3, 1, 1], ['iron_pickaxe', 0.15, 1, 1], ['diamond', 0.1, 1, 2]],
       // 異世界の建物
       fortress: [['gold', 0.8, 2, 6], ['iron', 0.6, 2, 5], ['diamond', 0.4, 1, 3], ['golden_apple', 0.3, 1, 1], ['obsidian', 0.4, 2, 4],
@@ -4036,12 +4107,13 @@
                         ['diamond_armor', 0.3, 1, 1], ['diamond_pickaxe', 0.3, 1, 1]],
       ruinedPortal: [['obsidian', 0.95, 3, 7], ['flint_and_steel', 0.6, 1, 1], ['gold', 0.6, 2, 6], ['golden_apple', 0.25, 1, 1],
                      ['iron', 0.5, 1, 4], ['magma_cream', 0.25, 1, 1]],
-      village: [['bread', 0.8, 2, 5], ['emerald', 0.7, 1, 4], ['iron', 0.6, 2, 5], ['apple', 0.5, 1, 3], ['iron_pickaxe', 0.2, 1, 1],
+      village: [['treasure_map', 0.25, 1, 1], ['bread', 0.8, 2, 5], ['emerald', 0.7, 1, 4], ['iron', 0.6, 2, 5], ['apple', 0.5, 1, 3], ['iron_pickaxe', 0.2, 1, 1],
                 ['iron_sword', 0.2, 1, 1], ['shield', 0.15, 1, 1], ['coal', 0.5, 2, 6]],
+      temple: [['diamond', 1, 2, 4], ['emerald', 0.9, 3, 7], ['gold', 0.9, 6, 12], ['golden_apple', 0.7, 1, 3], ['enchanted_book', 0.3, 1, 1], ['treasure_map', 0.5, 1, 1], ['iron', 0.8, 4, 9]],
       altar: [['diamond', 0.6, 1, 3], ['golden_apple', 0.5, 1, 2], ['ender_pearl', 0.5, 1, 3], ['star_shard', 0.4, 1, 2],
               ['iron', 0.7, 2, 6], ['bread', 0.6, 2, 4], ['obsidian', 0.4, 2, 5]],
       // 海の沈没船
-      shipwreck: [['bread', 0.7, 2, 4], ['dried_kelp', 0.6, 3, 8], ['iron', 0.6, 2, 6], ['coal', 0.5, 3, 8], ['emerald', 0.4, 1, 3],
+      shipwreck: [['treasure_map', 0.5, 1, 1], ['bread', 0.7, 2, 4], ['dried_kelp', 0.6, 3, 8], ['iron', 0.6, 2, 6], ['coal', 0.5, 3, 8], ['emerald', 0.4, 1, 3],
                   ['potion_water', 0.45, 1, 2], ['bow', 0.2, 1, 1], ['arrow', 0.4, 4, 10], ['iron_sword', 0.15, 1, 1]],
       shipwreckTreasure: [['gold', 0.9, 3, 9], ['emerald', 0.8, 2, 6], ['diamond', 0.5, 1, 3], ['golden_apple', 0.35, 1, 2],
                           ['potion_water', 0.6, 1, 2], ['iron_armor', 0.15, 1, 1], ['diamond_pickaxe', 0.08, 1, 1]],
@@ -4335,6 +4407,8 @@
       // 地上の村（見つけるしくみだけ、地下の建物といっしょ）
       village: { name: '村', emoji: '🏘️' },
       altar: { name: '天空の祭壇', emoji: '🧿' },
+      abyss_rift: { name: '深淵の裂け目', emoji: '🕳️' },
+      desert_temple: { name: '砂漠の神殿', emoji: '🕌' },
       // 天空の島
       sky_tower: { name: '天空の塔', emoji: '🗼' },
       sky_castle: { name: '天空の城', emoji: '🏰' },
@@ -5128,6 +5202,207 @@
         const y = worldRandInt(deep ? -38 : Math.max(BEDROCK_Y + 2, top - 24), top);
         if (getBlock(x, y, z) === STONE) forceBlock(x, y, z, EMERALD_ORE);
       }
+    }
+
+    /* --- ジャングルと砂漠の神殿 (生成のいちばん最後。別の乱数なので、ほかの場所はずれない) --- */
+    // ジャングル: 森のなかでも しめり気が強い所。背の高い大きな木と、こい草。敵はクモが多く出る（BIOME_VARIANTS）。
+    // 砂漠の神殿: 砂漠の平らな所に建つ石の神殿。入口から奥の宝の部屋へ行く通路にワナがある。
+    //  - あやしい砂の床（TRAP_FLOOR）: 乗ると 0.5 秒後にくずれて、下の落とし穴（サボテンつき）へ落ちる。
+    //    通路の 1 列に 2 マスがワナで、1 マスだけ安全（毎回ちがう）
+    //  - 矢のワナ（ARROW_TRAP）: かべの穴。近くで見られていると 2 秒ごとに矢を撃つ（updateTraps）
+    const arrowTraps = []; // { x, y, z, timer }
+    const pendingTrapFloors = new Map(); // "x,y,z" -> くずれるまでの秒数
+
+    function generateJungle() {
+      const R = (() => { let a = (worldSeed * 7919 + 13) | 0; return () => { a = (a * 1664525 + 1013904223) | 0; return ((a >>> 0) % 100000) / 100000; }; })();
+      let trees = 0;
+      for (let x = -CORE_HALF + 3; x <= CORE_HALF - 3; x++) {
+        for (let z = -CORE_HALF + 3; z <= CORE_HALF - 3; z++) {
+          if (baseBiomeAt(x, z) !== 'forest' || !isJungleSpot(x, z)) continue;
+          const gy = surfaceHeight(x, z);
+          if (gy <= WATER_LEVEL + 1 || getBlock(x, gy, z) !== GRASS || getBlock(x, gy + 1, z) !== 0) continue;
+          const r = R();
+          if (r < 0.03) {
+            // 大きな木: 太い幹（2×2 のこともある）と、広い葉の冠
+            const height = 9 + Math.floor(R() * 7);
+            const wide = R() < 0.25;
+            for (let h = 1; h <= height; h++) {
+              for (const [ox, oz] of wide ? [[0, 0], [1, 0], [0, 1], [1, 1]] : [[0, 0]]) {
+                if (getBlock(x + ox, gy + h, z + oz) === 0) forceBlock(x + ox, gy + h, z + oz, WOOD);
+              }
+            }
+            const cr = wide ? 5 : 4;
+            for (let dy = -1; dy <= 2; dy++) {
+              const rr = dy === 2 ? cr - 2 : dy === 1 ? cr - 1 : cr;
+              for (let dx = -rr; dx <= rr + (wide ? 1 : 0); dx++) {
+                for (let dz = -rr; dz <= rr + (wide ? 1 : 0); dz++) {
+                  if (dx * dx + dz * dz > rr * rr + 2) continue;
+                  if (getBlock(x + dx, gy + height + dy, z + dz) === 0) forceBlock(x + dx, gy + height + dy, z + dz, LEAVES);
+                }
+              }
+            }
+            trees++;
+          } else if (r < 0.28) {
+            forceBlock(x, gy + 1, z, TALL_GRASS);
+          }
+        }
+      }
+      return trees;
+    }
+
+    function buildDesertTemple(site) {
+      const { x: cx, y: fy, z: cz } = site;
+      const h = 7;
+      prepareSite(cx, cz, h + 1, fy, 11, SAND);
+      for (let dx = -h; dx <= h; dx++) {
+        for (let dz = -h; dz <= h; dz++) {
+          const edge = Math.abs(dx) === h || Math.abs(dz) === h;
+          forceBlock(cx + dx, fy, cz + dz, STONE_BRICKS);
+          for (let dy = 1; dy <= 5; dy++) forceBlock(cx + dx, fy + dy, cz + dz, edge ? ANCIENT_BRICKS : 0);
+          // 屋根は 4 だんの階段ピラミッド
+          const m = Math.max(Math.abs(dx), Math.abs(dz));
+          for (let layer = 0; layer < 4; layer++) {
+            if (m <= h - layer * 2) forceBlock(cx + dx, fy + 6 + layer, cz + dz, ANCIENT_BRICKS);
+          }
+        }
+      }
+      // 入口（南がわ）
+      for (let dy = 1; dy <= 3; dy++) forceBlock(cx, fy + dy, cz + h, 0);
+      forceTorch(cx - 2, fy + 2, cz + h + 1);
+      forceTorch(cx + 2, fy + 2, cz + h + 1);
+      // 宝の部屋（まん中。入口は南がわ）
+      for (let dx = -3; dx <= 3; dx++) {
+        for (let dz = -3; dz <= 3; dz++) {
+          if (Math.max(Math.abs(dx), Math.abs(dz)) !== 3) continue;
+          for (let dy = 1; dy <= 3; dy++) forceBlock(cx + dx, fy + dy, cz + dz, ANCIENT_BRICKS);
+        }
+      }
+      for (let dy = 1; dy <= 2; dy++) forceBlock(cx, fy + dy, cz + 3, 0);
+      placeLootChest(cx, fy + 1, cz - 1, LOOT.temple);
+      for (const [tx, tz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) forceTorch(cx + tx, fy + 1, cz + tz);
+      // 部屋のなかにも 1 列だけ ワナの床（入口から宝箱までの 1 列）
+      const traps = [];
+      const trapAt = (dx, dz) => {
+        traps.push({ x: cx + dx, z: cz + dz });
+        forceBlock(cx + dx, fy, cz + dz, TRAP_FLOOR);
+        for (let dy = 1; dy <= 4; dy++) forceBlock(cx + dx, fy - dy, cz + dz, 0);
+        forceBlock(cx + dx, fy - 5, cz + dz, CACTUS);
+      };
+      // 入口から宝の部屋までの通路（dz = 4〜6 の 3 マス × 3 列）: 各行で 1 マスだけ安全
+      for (let dz = 4; dz <= 6; dz++) {
+        const safe = worldRandInt(-1, 1);
+        for (let dx = -1; dx <= 1; dx++) if (dx !== safe) trapAt(dx, dz);
+      }
+      // 宝の部屋のなか（dz = 0〜2）も 1 マスだけ安全の行を 2 つ
+      for (let dz = 1; dz <= 2; dz++) {
+        const safe = worldRandInt(-1, 1);
+        for (let dx = -1; dx <= 1; dx++) if (dx !== safe) trapAt(dx, dz);
+      }
+      // 矢のワナ（通路のよこの壁。かべの内がわに穴）
+      const shooters = [[-h + 1, 5], [h - 1, 5], [-h + 1, 2], [h - 1, 2]];
+      shooters.forEach(([dx, dz]) => {
+        const wx = cx + (dx < 0 ? -h : h);
+        forceBlock(wx, fy + 2, cz + dz, ARROW_TRAP);
+        arrowTraps.push({ x: wx, y: fy + 2, z: cz + dz, timer: 1 + Math.random() });
+      });
+      site.traps = traps;
+      site.boxes.push({ x0: cx - h, x1: cx + h, y0: fy - 5, y1: fy + 9, z0: cz - h, z1: cz + h });
+    }
+
+    // 神殿の場所: 砂漠のなかで、でこぼこが 4 マスいない（prepareSite でならすので、ピラミッドよりゆるく）
+    function roughlyFlat(cx, cz, half) {
+      const base = surfaceHeight(cx, cz);
+      if (base <= WATER_LEVEL + 1) return false;
+      for (let dx = -half; dx <= half; dx += 3) {
+        for (let dz = -half; dz <= half; dz += 3) {
+          if (Math.abs(surfaceHeight(cx + dx, cz + dz) - base) > 4 || baseBiomeAt(cx + dx, cz + dz) !== 'desert') return false;
+        }
+      }
+      return true;
+    }
+
+    function generateDesertTemples() {
+      const want = Math.max(1, scaled(1));
+      let placed = 0;
+      for (let attempt = 0; attempt < scaled(900) && placed < want; attempt++) {
+        const cx = worldRandInt(-HALF_SIZE + 14, HALF_SIZE - 14);
+        const cz = worldRandInt(-HALF_SIZE + 14, HALF_SIZE - 14);
+        if (Math.hypot(cx, cz) < 30 || baseBiomeAt(cx, cz) !== 'desert') continue;
+        if (!roughlyFlat(cx, cz, 9)) continue;
+        if (structuresPlaced.some(st => Math.hypot(cx - st.x, cz - st.z) < 18)) continue;
+        if (undergroundSites.some(st => ['giant_tree', 'village', 'desert_temple'].includes(st.kind) && Math.hypot(cx - st.x, cz - st.z) < st.half + 14)) continue; // 地下の建物は、深いので気にしない
+        if (villages.some(v => Math.hypot(cx - v.x, cz - v.z) < VILLAGE_RADIUS + 14)) continue;
+        const site = { kind: 'desert_temple', x: cx, y: surfaceHeight(cx, cz), z: cz, half: 9, boxes: [] };
+        buildDesertTemple(site);
+        undergroundSites.push(site);
+        placed++;
+      }
+      return placed;
+    }
+
+    function generateJungleAndTemples() {
+      const savedRng = worldRngState;
+      worldRngState = (worldSeed * 22695477 + 1013) | 0;
+      const savedHalf = HALF_SIZE;
+      HALF_SIZE = CORE_HALF;
+      generateJungle();
+      generateDesertTemples();
+      HALF_SIZE = savedHalf;
+      worldRngState = savedRng;
+      jungleActive = true;
+    }
+
+    // ワナ: 床がくずれる・矢のワナが矢を撃つ（表の世界だけ）
+    function updateTraps(delta) {
+      if (currentDim !== OVERWORLD) return;
+      const px = camera.position.x;
+      const pz = camera.position.z;
+      const feetY = camera.position.y - player.eye;
+      // 床
+      const under = [Math.round(px), Math.round(feetY - 0.6), Math.round(pz)];
+      if (player.onGround && getBlock(...under) === TRAP_FLOOR) {
+        const key = blockKey(...under);
+        if (!pendingTrapFloors.has(key)) {
+          pendingTrapFloors.set(key, 0.5);
+          showToast('⚠️ カチッ…！ 床がくずれる！ にげて！');
+          playSound('jump');
+        }
+      }
+      pendingTrapFloors.forEach((t, key) => {
+        t -= delta;
+        if (t > 0) return pendingTrapFloors.set(key, t);
+        pendingTrapFloors.delete(key);
+        const [x, y, z] = key.split(',').map(Number);
+        if (getBlock(x, y, z) !== TRAP_FLOOR) return;
+        replaceBlock(x, y, z, 0);
+        spawnParticles(new THREE.Vector3(x, y, z), 0xd6c98a, 20, 4);
+        playSound('jump');
+      });
+      // 矢
+      arrowTraps.forEach(tr => {
+        if (getBlock(tr.x, tr.y, tr.z) !== ARROW_TRAP) return;
+        const d = Math.hypot(tr.x - px, tr.z - pz);
+        if (d > 11) return;
+        tr.timer -= delta;
+        if (tr.timer > 0) return;
+        const from = new THREE.Vector3(tr.x, tr.y, tr.z);
+        // かべの内がわへ少しずらす（部屋の中心の方へ）
+        from.x += Math.sign(px - tr.x) * 0.7;
+        const target = new THREE.Vector3(px, feetY + 1.0, pz);
+        if (!hasLineOfSight(from, target)) { tr.timer = 0.5; return; }
+        tr.timer = 2.2;
+        const dir = target.clone().sub(from);
+        const dist = dir.length();
+        const speed = 16;
+        const vel = dir.normalize().multiplyScalar(speed);
+        vel.y += 0.5 * ARROW_GRAVITY * (dist / speed);
+        const mesh = new THREE.Mesh(arrowGeo, arrowMat);
+        mesh.position.copy(from);
+        mesh.lookAt(from.clone().add(vel));
+        scene.add(mesh);
+        arrows.push({ mesh, vel, life: 3, damage: 3, slow: false });
+        playSound('bow');
+      });
     }
 
     /* --- Sky Altar (天空の祭壇) --- */
@@ -6119,7 +6394,7 @@
 
     placePlayerOnGround(0, 0);
 
-    const keys = { forward: false, backward: false, left: false, right: false, jump: false };
+    const keys = { forward: false, backward: false, left: false, right: false, jump: false, sneak: false };
     let selectedSlot = 0; // 選んでいる持ち物の枠 (0〜7)
 
     // 体力ハートUI更新
@@ -6360,6 +6635,19 @@
       const legL = addBox(group, [0.2, 0.65, 0.22], legMat, [-0.13, 0.33, 0]);
       const legR = addBox(group, [0.2, 0.65, 0.22], legMat, [0.13, 0.33, 0]);
       return { group, head, legs: [legL, legR] };
+    }
+
+    // 深淵の「しのびよる影」: ゾンビの形を、まっくろにして うすむらさきに光らせたもの
+    function buildLurker() {
+      const model = buildZombie();
+      model.group.traverse(c => {
+        if (!c.isMesh) return;
+        (Array.isArray(c.material) ? c.material : [c.material]).forEach(m => {
+          m.color.setRGB(0.1, 0.07, 0.16);
+          m.emissive = new THREE.Color(0.18, 0.05, 0.3);
+        });
+      });
+      return model;
     }
 
     function buildCreeper() {
@@ -7003,6 +7291,8 @@
       squid: { name: 'イカ', emoji: '🦑', ai: 'swim', passive: true, seaLife: true, swims: true, noBurn: true, health: 10, speed: 1.5, radius: 0.35, height: 1.0, sight: 8, drop: 'ink_sac', dropCount: [1, 3], build: buildSquid },
       drowned: { name: 'ドラウンド', ai: 'melee', swims: true, noBurn: true, health: 22, speed: 2.6, radius: 0.3, height: 1.8, sight: 22, damage: 4, drop: 'rotten_meat', build: buildDrowned },
       sea_guardian: { name: '海の番人', ai: 'beam', swims: true, ignoresTorch: true, noBurn: true, health: 30, speed: 2.2, radius: 0.5, height: 0.95, sight: 18, damage: 6, drop: 'prismarine_shard', dropCount: [1, 3], build: buildSeaGuardian },
+      // 深淵の敵。目が見えず、音で気づく（listens: 歩くと遠くから、そっと歩けば すぐそばまで気づかない）
+      lurker: { name: 'しのびよる影', emoji: '👤', ai: 'melee', listens: true, ignoresTorch: true, noBurn: true, health: 38, speed: 3.3, radius: 0.3, height: 1.8, sight: 26, damage: 8, drop: 'glow_mushroom', dropCount: [1, 2], build: buildLurker },
       bat: { name: 'コウモリ', emoji: '🦇', ai: 'bat', passive: true, flying: true, noBurn: true, health: 6, speed: 3.4, radius: 0.22, height: 0.5, sight: 10, build: buildBat },
       golem: { name: 'ゴーレム', ai: 'boss', health: 300, speed: 1.8, radius: 0.8, height: 3.5, sight: 30, damage: 8, boss: true, noBurn: true, build: buildGolem },
       magma_golem: { name: 'マグマゴーレム', ai: 'boss', health: 450, speed: 2.0, radius: 0.85, height: 3.5, sight: 34, damage: 11, boss: true, noBurn: true, build: size => buildGolem(size, GOLEM_SKINS.magma) },
@@ -7160,9 +7450,10 @@
     const SURFACE_MOBS = [['zombie', 30], ['creeper', 20], ['spider', 35], ['skeleton', 15], ['witch', 8]];
     const UNDERGROUND_MOBS = [['zombie', 20], ['creeper', 15], ['spider', 25], ['skeleton', 20], ['slime', 20], ['witch', 10]];
     // 地形によって入れかわる敵（砂漠のゾンビはハスク、雪原のスケルトンはストレイ）
-    const BIOME_VARIANTS = { desert: { zombie: 'husk' }, snow: { skeleton: 'stray' } };
+    const BIOME_VARIANTS = { desert: { zombie: 'husk' }, snow: { skeleton: 'stray' }, jungle: { zombie: 'spider', skeleton: 'spider' } };
     // 異世界には、異世界だけの敵が出る
     const SKY_MOBS = [['enderman', 1]];
+    const ABYSS_MOBS = [['lurker', 1]];
     const NETHER_MOBS = [['zombie_piglin', 30], ['magma_cube', 22], ['wither_skeleton', 18], ['blaze', 18], ['ghast', 12]];
 
     function pickWeighted(list) {
@@ -7217,6 +7508,7 @@
     function desiredMobCount() {
       if (inNether()) return 8;
       if (inSky()) return 5;
+      if (inAbyss()) return 7;
       if (currentDepth >= 5) return Math.min(8, 3 + Math.floor(currentDepth / 8));
       if (bloodMoon.active) return Math.min(18, 8 + Math.floor(killCount / 4)); // 赤い月: 群れ
       if (daylight < 0.3) return Math.min(10, 4 + Math.floor(killCount / 4));
@@ -7297,6 +7589,156 @@
       setMobColor(mob, mob.tint);
     }
 
+    /* --- 宝の地図 --- */
+    // チェストから出る「宝の地図」を右クリックで読むと、近く(50〜110 マス)の地面の下に宝箱がうまり、
+    // 全体マップ(M)に ❌ が出る(地図は 1 まい使いきり)。右クリックをもう一度すると、方角と距離を教えてくれる。
+    // 近づくと(12 マス以内)地面から光の粒が出る。掘ると宝箱が出てくる。あけると宝（ダイヤ・エメラルドなど）。
+    // 宝は同時に 1 つまで。`treasure = { x, y, z }`（セーブする。無ければ null）。表の世界だけ。
+    let treasure = null;
+    const TREASURE_LOOT = [
+      ['diamond', 1, 2, 5], ['emerald', 1, 4, 9], ['gold', 1, 6, 14], ['golden_apple', 0.8, 1, 3],
+      ['iron', 0.9, 6, 12], ['enchanted_book', 0.35, 1, 1], ['potion_healing', 0.5, 1, 2], ['ender_pearl', 0.4, 1, 3]
+    ];
+
+    function directionWord(dx, dz) {
+      const a = Math.atan2(dz, dx) * 180 / Math.PI; // 0: 東  90: 南（マップの下）
+      const names = ['東', '南東', '南', '南西', '西', '北西', '北', '北東'];
+      return names[((Math.round(a / 45) % 8) + 8) % 8];
+    }
+
+    function readTreasureMap() {
+      if (currentDim !== OVERWORLD) return showToast('🗺️ この地図は表の世界でしか使えない');
+      const px = Math.round(camera.position.x);
+      const pz = Math.round(camera.position.z);
+      if (treasure) {
+        const dx = treasure.x - px;
+        const dz = treasure.z - pz;
+        const d = Math.round(Math.hypot(dx, dz));
+        return showToast(`🗺️ 宝は ${directionWord(dx, dz)} へ約 ${d}m（マップ M の ❌ も見てね。地面の下にうまっている）`);
+      }
+      for (let attempt = 0; attempt < 60; attempt++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 50 + Math.random() * 60;
+        const x = Math.round(px + Math.cos(a) * r);
+        const z = Math.round(pz + Math.sin(a) * r);
+        if (!isInsideWorld(x, z)) continue;
+        if (villageIndexAt(x, z, 6) >= 0 || biomeAt(x, z) === 'ocean') continue;
+        const gy = Math.round(findGroundY(x, z) - 0.5); // いちばん上のブロックの高さ
+        if (gy < WATER_LEVEL + 1 || isWaterAt(x, gy + 1, z) || getBlock(x, gy, z) === 0) continue;
+        const y = gy - 3;
+        if (y <= BEDROCK_Y + 3) continue;
+        replaceBlock(x, y, z, STORAGE_CHEST);
+        const items = [];
+        TREASURE_LOOT.forEach(([id, chance, lo, hi]) => {
+          if (Math.random() < chance) items.push({ id, count: rand(lo, hi) });
+        });
+        const slots = new Array(CHEST_SIZE).fill(null);
+        items.forEach((item, i) => { if (i < CHEST_SIZE) slots[i] = item; });
+        storageChests.set(blockKey(x, y, z), slots);
+        treasure = { x, y, z };
+        consumeHeldItem();
+        const dx = x - px;
+        const dz = z - pz;
+        showToast(`🗺️ 地図を読んだ！ 宝は ${directionWord(dx, dz)} へ約 ${Math.round(Math.hypot(dx, dz))}m の地面の下。マップ(M)に ❌ がついた`);
+        playSound('ore');
+        return;
+      }
+      showToast('🗺️ 地図がよめない… 少し場所を変えて、もう一度ためしてみよう');
+    }
+
+    let treasureTimer = 0;
+    function updateTreasure(delta) {
+      if (!treasure || currentDim !== OVERWORLD) return;
+      treasureTimer -= delta;
+      if (treasureTimer > 0) return;
+      treasureTimer = 0.5;
+      if (getBlock(treasure.x, treasure.y, treasure.z) !== STORAGE_CHEST) {
+        treasure = null;
+        stats.treasuresFound = (stats.treasuresFound || 0) + 1;
+        showToast('💰 宝箱を見つけた！ （宝の地図の宝を手に入れた）');
+        return;
+      }
+      const d = Math.hypot(treasure.x - camera.position.x, treasure.z - camera.position.z);
+      if (d < 12) spawnParticles(new THREE.Vector3(treasure.x, findGroundY(treasure.x, treasure.z) + 0.6, treasure.z), 0xffd24a, 4, 1.5);
+    }
+
+    /* --- 中ボス (名前つきの強い敵) --- */
+    // 夜の地上と地下で、ふつうの敵がたまに「名前つき・大きい・強い」中ボスになって出る（同時に 1 体まで）。
+    // 新しい種類の敵ではなく、いまいる敵(`mob.elite = ELITE_KINDS の中身`)を強くしたもの。
+    // たおすと経験値と良いもの(`ELITE_LOOT`)を落とす。遠くはなれても消えない(つかまえにいける)。
+    const ELITE_KINDS = {
+      zombie: { name: 'ゾンビ隊長', health: 4, power: 1.6, scale: 1.45, tint: [0.8, 1.2, 0.8] },
+      skeleton: { name: 'ほねほね弓兵長', health: 4, power: 1.5, scale: 1.4, tint: [1.2, 1.1, 0.7] },
+      spider: { name: 'クモの親分', health: 4, power: 1.6, scale: 1.7, tint: [1.3, 0.7, 0.7] },
+      creeper: { name: 'ばくだんクリーパー', health: 3, power: 1.7, scale: 1.4, tint: [0.7, 0.8, 1.4] }
+    };
+    const ELITE_CHANCE = 0.06;
+    const ELITE_LOOT = [
+      ['diamond', 2, 4], ['emerald', 4, 8], ['golden_apple', 1, 2], ['iron', 6, 10], ['gold', 5, 9]
+    ];
+
+    function nameLabelSprite(text) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 48;
+      const ctx = canvas.getContext('2d');
+      ctx.font = 'bold 28px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = 'rgba(0,0,0,0.9)';
+      ctx.strokeText(text, 128, 26);
+      ctx.fillStyle = '#ffd24a';
+      ctx.fillText(text, 128, 26);
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthTest: false, fog: false }));
+      sprite.scale.set(2.6, 0.5, 1);
+      sprite.renderOrder = 10;
+      sprite.userData.noTint = true;
+      return sprite;
+    }
+
+    function makeElite(mob) {
+      const kind = ELITE_KINDS[mob.type];
+      if (!kind || mob.elite) return false;
+      mob.elite = kind;
+      mob.health = Math.round(mob.health * kind.health);
+      mob.power *= kind.power;
+      mob.speed *= 1.05;
+      mob.aggro = true;
+      mob.baseScale *= kind.scale;
+      mob.radius *= kind.scale;
+      mob.height *= kind.scale;
+      mob.group.scale.setScalar(mob.baseScale);
+      mob.tint = new THREE.Color(...kind.tint);
+      setMobColor(mob, mob.tint);
+      const label = nameLabelSprite(`⚔ ${kind.name}`);
+      label.position.y = mob.def.height + 0.7;
+      mob.group.add(label);
+      showToast(`⚔️ ${kind.name}があらわれた！ 強いぞ、気をつけて（たおすと良いものを落とす）`);
+      return true;
+    }
+
+    // 湧いた敵が、たまに中ボスになる（同時に 1 体まで。赤い月の群れの中には混ぜない）
+    function maybeElite(mob) {
+      if (!mob || bloodMoon.active || !ELITE_KINDS[mob.type] || mob.elite) return;
+      if (mobs.some(m => m.elite)) return;
+      if (Math.random() < ELITE_CHANCE) makeElite(mob);
+    }
+
+    function onEliteDefeated(mob) {
+      addXp(40);
+      stats.elitesDefeated = (stats.elitesDefeated || 0) + 1;
+      const picks = [...ELITE_LOOT].sort(() => Math.random() - 0.5).slice(0, 3);
+      const notes = picks.map(([id, lo, hi]) => {
+        const n = rand(lo, hi);
+        giveOrDrop(id, n);
+        return `${ITEMS[id].emoji}${ITEMS[id].name}×${n}`;
+      });
+      if (Math.random() < 0.5) giveOrDrop('treasure_map', 1);
+      showToast(`🏆 ${mob.elite.name}をたおした！ ${notes.join(' ')}`);
+      spawnParticles(mob.group.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xffd24a, 40, 6);
+    }
+
     // 空にうかぶ赤い月（カメラからいつも同じ向きに見える）
     const bloodMoonSprite = (() => {
       const canvas = document.createElement('canvas');
@@ -7368,6 +7810,7 @@
         const mob = spawnMobAt((BIOME_VARIANTS[biomeAt(x, z)] || {})[type] || type, x, groundY, z, bloodMoon.active);
         if (mob) {
           if (bloodMoon.active) empowerBloodMoonMob(mob);
+          else maybeElite(mob);
           return true;
         }
       }
@@ -7377,7 +7820,7 @@
     // 地下: 足場があって上に2マス空いている暗い場所に出す。
     // 目の前に急にあらわれないように、少し離れていて、プレイヤーから見えない場所をえらぶ
     function spawnUndergroundMob() {
-      const list = inNether() ? NETHER_MOBS : inSky() ? SKY_MOBS : UNDERGROUND_MOBS;
+      const list = inNether() ? NETHER_MOBS : inSky() ? SKY_MOBS : inAbyss() ? ABYSS_MOBS : UNDERGROUND_MOBS;
       const px = camera.position.x;
       const pz = camera.position.z;
       const feetCell = Math.floor(camera.position.y - player.eye + 0.5);
@@ -7400,7 +7843,11 @@
               while (lift < 4 && !collidesBox(x, spawnY + lift + 1, z, def.radius, def.height)) lift++;
               spawnY += lift;
             }
-            if (spawnMobAt(type, x, spawnY, z)) return true;
+            const spawned = spawnMobAt(type, x, spawnY, z);
+            if (spawned) {
+              if (currentDim === OVERWORLD) maybeElite(spawned);
+              return true;
+            }
             break;
           }
         }
@@ -7530,6 +7977,162 @@
     }
 
     /* --- Villagers (村人) --- */
+    /* --- 兵団の襲撃 (赤い月とは別) --- */
+    // 村に近づいて(VILLAGER_RANGE 以内)から 2〜4 分たつと、旗を立てた敵の部隊が村をおそう(昼でも夜でも。赤い月の夜は起きない)。
+    // 3 波(兵士 4→6→8 体＋最後に旗持ちの隊長)。兵士(`mob.raider`)は村の鐘をめざして行進し、村人をおそう(`raidVillagers`)。
+    // 兵士は燃えず、遠くても消えない。全員たおせば勝ち(お礼)。村人が全員いなくなるか、4 分たつと負け。
+    // 状態 `raid` はセーブしない(ページを読みこみ直すと、なかったことになる)。
+    const RAID_WAVES = [
+      { soldiers: ['zombie', 'zombie', 'zombie', 'spider'] },
+      { soldiers: ['zombie', 'zombie', 'husk', 'husk', 'spider', 'skeleton'] },
+      { soldiers: ['zombie', 'zombie', 'zombie', 'husk', 'husk', 'spider', 'skeleton', 'skeleton'], captain: true }
+    ];
+    const RAID_TIME_LIMIT = 240;
+    const raid = { active: false, village: -1, wave: 0, soldiers: [], banner: null, timer: 0, elapsed: 0, cooldown: 150, lostAtStart: 0, pop0: 0 };
+
+    function buildBanner() {
+      const g = new THREE.Group();
+      const pole = new THREE.Mesh(new THREE.BoxGeometry(0.2, 5, 0.2), new THREE.MeshLambertMaterial({ color: 0x3a2a18 }));
+      pole.position.y = 2.5;
+      const flag = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.0, 0.08), new THREE.MeshBasicMaterial({ color: 0xc41818 }));
+      flag.position.set(0.9, 4.3, 0);
+      const mark = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.1), new THREE.MeshBasicMaterial({ color: 0x111111 }));
+      mark.position.set(0.9, 4.3, 0.02);
+      g.add(pole, flag, mark);
+      return g;
+    }
+
+    function raidSpawnPoint(v) {
+      for (let attempt = 0; attempt < 40; attempt++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 26 + Math.random() * 6;
+        const x = Math.round(v.x + Math.cos(a) * r);
+        const z = Math.round(v.z + Math.sin(a) * r);
+        if (!isInsideWorld(x, z)) continue;
+        const y = findGroundY(x, z);
+        if (isWaterAt(x, y + 0.5, z)) continue;
+        return { x, y, z };
+      }
+      return null;
+    }
+
+    function spawnRaidWave() {
+      const wave = RAID_WAVES[raid.wave];
+      const v = villages[raid.village];
+      const spot = raid.spot;
+      const list = [...wave.soldiers];
+      if (wave.captain) list.push('zombie');
+      list.forEach((type, i) => {
+        let mob = null;
+        for (let tries = 0; tries < 8 && !mob; tries++) {
+          mob = spawnMobAt(type, spot.x + rand(-3, 3), spot.y, spot.z + rand(-3, 3), true);
+        }
+        if (!mob) return;
+        mob.raider = true;
+        mob.aggro = true;
+        mob.health = Math.round(mob.health * 1.3);
+        mob.tint = new THREE.Color(1.2, 0.85, 0.6);
+        setMobColor(mob, mob.tint);
+        if (wave.captain && i === list.length - 1) {
+          mob.raidCaptain = true;
+          mob.health *= 3;
+          mob.power *= 1.5;
+          mob.baseScale *= 1.4;
+          mob.radius *= 1.4;
+          mob.height *= 1.4;
+          mob.group.scale.setScalar(mob.baseScale);
+          const label = nameLabelSprite('🚩 兵団の隊長');
+          label.position.y = mob.def.height + 0.7;
+          mob.group.add(label);
+        }
+        raid.soldiers.push(mob);
+      });
+      showToast(`🚩 兵団の第 ${raid.wave + 1} 波！（${raid.soldiers.length} 体）旗の方から村にむかってくる`);
+    }
+
+    function startRaid(i) {
+      const v = villages[i];
+      const spot = raidSpawnPoint(v);
+      if (!spot) return false;
+      raid.active = true;
+      raid.village = i;
+      raid.wave = 0;
+      raid.soldiers = [];
+      raid.elapsed = 0;
+      raid.spot = spot;
+      raid.pop0 = villageState[i].pop;
+      raid.banner = buildBanner();
+      raid.banner.position.set(spot.x, spot.y, spot.z);
+      scene.add(raid.banner);
+      const dir = Math.abs(spot.x - v.x) > Math.abs(spot.z - v.z) ? (spot.x > v.x ? '東' : '西') : (spot.z > v.z ? '南' : '北');
+      showToast(`🚩 敵の兵団が村をおそいにきた！ 村の${dir}がわに旗が立った。村人を守ろう！`);
+      spawnRaidWave();
+      return true;
+    }
+
+    function endRaid(won, why) {
+      const i = raid.village;
+      raid.active = false;
+      if (raid.banner) {
+        scene.remove(raid.banner);
+        raid.banner = null;
+      }
+      raid.soldiers.forEach(m => { if (mobs.includes(m)) { m.raider = false; m.aggro = true; } });
+      raid.soldiers = [];
+      raid.cooldown = 150 + Math.random() * 150;
+      if (won) {
+        const lost = Math.max(0, raid.pop0 - (villageState[i] ? villageState[i].pop : 0));
+        const n = Math.max(2, 8 - lost * 2);
+        giveOrDrop('emerald', n);
+        giveOrDrop('bread', 3);
+        addXp(80);
+        stats.raidsWon = (stats.raidsWon || 0) + 1;
+        showToast(`🏆 兵団をたいじした！ 村人からお礼に 💚エメラルド×${n} 🍞×3${lost ? `（村人が ${lost} 人いなくなった…）` : ''}`);
+      } else {
+        showToast(`💥 ${why || '村がおそわれてしまった…'}（兵団は引きあげた）`);
+      }
+    }
+
+    function cancelRaid() {
+      if (raid.banner) scene.remove(raid.banner);
+      raid.banner = null;
+      raid.active = false;
+      raid.soldiers = [];
+    }
+
+    function updateRaid(delta) {
+      if (!raid.active) {
+        if (bloodMoon.active || !villages.length) return;
+        // 村の近くにいるあいだだけ、数える
+        const near = villages.findIndex((v, i) => villageState[i].pop > 0 && Math.hypot(camera.position.x - v.x, camera.position.z - v.z) < VILLAGER_RANGE);
+        if (near < 0) return;
+        raid.cooldown -= delta;
+        if (raid.cooldown <= 0) {
+          if (!startRaid(near)) raid.cooldown = 30;
+        }
+        return;
+      }
+      if (bloodMoon.active) {
+        endRaid(false, '赤い月がのぼって、兵団は去っていった');
+        return;
+      }
+      raid.elapsed += delta;
+      raid.soldiers = raid.soldiers.filter(m => mobs.includes(m));
+      if (villageState[raid.village].pop <= 0) {
+        endRaid(false, '村人がみんないなくなってしまった…');
+        return;
+      }
+      if (raid.elapsed > RAID_TIME_LIMIT) {
+        endRaid(false, '時間がかかりすぎて、村がだいぶおそわれてしまった');
+        return;
+      }
+      if (raid.soldiers.length === 0) {
+        raid.wave++;
+        if (raid.wave >= RAID_WAVES.length) endRaid(true);
+        else spawnRaidWave();
+      }
+    }
+
     // 村の近く（56 マス以内）に来ると、住んでいる人数（villageState[i].pop）だけ家の前に出てくる。
     // 遠くへ行くと消える（動物と同じ）。赤い月の夜は、敵が村人をねらう。
     // 赤い月の夜に村のそばに VILLAGE_DEFEND_SECONDS 秒いれば「守った」ことになって、朝にお礼がもらえる。
@@ -7564,7 +8167,11 @@
     }
 
     function updateVillages(delta) {
-      if (currentDim !== OVERWORLD) return;
+      if (currentDim !== OVERWORLD) {
+        if (raid.active) cancelRaid();
+        return;
+      }
+      updateRaid(delta);
       const px = camera.position.x;
       const pz = camera.position.z;
       // 赤い月の夜、村のそばにいた時間（守っている時間）
@@ -7635,7 +8242,7 @@
         mob.raidTimer = 0.6;
         const p = mob.group.position;
         let best = null;
-        let bestDist = Math.min(12, playerFlatDist - 1);
+        let bestDist = mob.raider ? 14 : Math.min(12, playerFlatDist - 1);
         mobs.forEach(v => {
           if (!v.def.villager) return;
           const d = Math.hypot(v.group.position.x - p.x, v.group.position.z - p.z);
@@ -7647,7 +8254,22 @@
         mob.raidTarget = best;
       }
       const v = mob.raidTarget;
-      if (!v || !mobs.includes(v)) return;
+      if (!v || !mobs.includes(v)) {
+        // 兵団の兵士は、村人が見えるまで村の鐘をめざして行進する（プレイヤーが近ければ、そちらをおそう）
+        if (mob.raider && raid.active && playerFlatDist > 7) {
+          const vil = villages[raid.village];
+          const bx = vil.x - mob.group.position.x;
+          const bz = vil.z - mob.group.position.z;
+          const bd = Math.hypot(bx, bz);
+          if (bd > 5) {
+            mob.moveX = (bx / bd) * mob.speed;
+            mob.moveZ = (bz / bd) * mob.speed;
+            mob.group.rotation.y = Math.atan2(bx, bz);
+            walkAnimation(mob, mob.speed / 3);
+          }
+        }
+        return;
+      }
       const dx = v.group.position.x - mob.group.position.x;
       const dz = v.group.position.z - mob.group.position.z;
       const d = Math.hypot(dx, dz);
@@ -7939,6 +8561,7 @@
     }
 
     function hitMob(mob, damage, point) {
+      player.loud = Math.max(player.loud || 0, 1.5); // 戦うと音が出る
       if (mob.transformTimer > 0) {
         spawnParticles(point, 0xffffff, 6, 2);
         if (performance.now() - (hitMob.shieldNotice || 0) > 3000) {
@@ -8097,6 +8720,8 @@
         giveOrDrop('diamond', 1);
         showToast('💎 番人がダイヤを落とした！');
       }
+
+      if (mob.elite) onEliteDefeated(mob);
 
       let drop = mob.def.drop;
       if (mob.def.ai === 'ranged') {
@@ -8265,6 +8890,18 @@
 
     // 敵はプレイヤーに「気づく」までは、おそってこない
     function updateAwareness(mob, delta, dist) {
+      if (mob.def.listens) {
+        // 音で気づく敵: 目は見えない。player.noise（歩く・そっと歩く・立ちどまる・暴れる）より近いと気づく
+        if (mob.aggro) {
+          if (dist > Math.max(player.noise + 8, 16)) mob.aggro = false;
+          return;
+        }
+        mob.noticeTimer -= delta;
+        if (mob.noticeTimer > 0) return;
+        mob.noticeTimer = 0.25;
+        if (dist < player.noise) alertMob(mob);
+        return;
+      }
       if (mob.aggro) {
         if (dist > mob.def.sight + 12) mob.aggro = false; // 遠くはなれると見うしなう
         return;
@@ -8392,6 +9029,8 @@
     }
 
     function updateMobs(delta) {
+      updateTreasure(delta);
+      updateTraps(delta);
       updateSpawning(delta);
       updateSpawners(delta);
 
@@ -8413,7 +9052,7 @@
         if (flatDist > 0.01) toPlayer.divideScalar(flatDist);
 
         // 明るい場所（朝の地上）にいる敵は、少しずつ燃えて消える
-        if (!mob.def.noBurn && !isDarkAt(p.x, p.y, p.z) && Math.random() < delta * 0.3) {
+        if (!mob.def.noBurn && !mob.elite && !mob.raider && !isDarkAt(p.x, p.y, p.z) && Math.random() < delta * 0.3) {
           spawnParticles(center, 0xff8800, 16, 3);
           spawnParticles(center, 0x333333, 10, 2);
           removeMob(mob);
@@ -8424,7 +9063,7 @@
         mob.farTimer = dist > 12 && mob.aggro ? mob.farTimer + delta : 0;
         if (mob.def.passive) {
           if (dist > 60) removeMob(mob); // 遠くはなれた動物だけ消す
-        } else if (!mob.def.boss && (dist > 64 || mob.farTimer > 45)) {
+        } else if (!mob.def.boss && !mob.elite && !mob.raider && (dist > 64 || mob.farTimer > 45)) {
           removeMob(mob);
           return;
         }
@@ -8665,7 +9304,7 @@
         } else if (mob.def.ai === 'boss') updateBoss(mob, delta, { dist, flatDist, toPlayer, playerCenter });
         else if (mob.def.ai === 'lairboss') updateLairBoss(mob, delta, { dist, flatDist, toPlayer, playerCenter });
         // 赤い月の夜は、近くの村人をおそう
-        if (bloodMoon.active && mob.bloodMoon && mob.def.ai === 'melee') raidVillagers(mob, delta, flatDist);
+        if (((bloodMoon.active && mob.bloodMoon) || mob.raider) && mob.def.ai === 'melee') raidVillagers(mob, delta, flatDist);
 
         moveMob(mob, delta);
       });
@@ -10514,6 +11153,7 @@
     function mineBlock(target) {
       const def = BLOCKS[target.id];
       if (def.tier >= 99) return; // 岩盤・ダンジョンの宝箱・水は壊せない
+      player.loud = Math.max(player.loud || 0, 0.6); // 掘ると音が出る
       if (def.tier > pickaxeTier()) {
         showToast(pickaxeHint(def));
         return;
@@ -10689,6 +11329,7 @@
         if (t && t.id === SKY_FRAME_EYE) return showToast('🧿 ここにはもう目がはまっている');
         return throwSkyEye();
       }
+      if (item.kind === 'tmap') return readTreasureMap();
       if (item.kind === 'pearl') return throwPearl();
 
       // 小麦を持って動物を右クリックすると、えさをあげられる
@@ -10866,8 +11507,13 @@
         case 'ArrowRight':
           keys.right = true;
           break;
+        case 'ShiftLeft':
+        case 'ShiftRight':
+          keys.sneak = true;
+          break;
         case 'Space':
           if (player.onGround && player.health > 0) {
+            player.loud = Math.max(player.loud || 0, 0.8); // 跳ぶと音が出る
             // 跳躍のポーション: 強さ1つにつき1マス高く跳べる
             player.velocity.y = Math.sqrt(player.jumpVelocity ** 2 + 2 * GRAVITY * effectLevel('jump'));
             player.onGround = false;
@@ -10914,6 +11560,10 @@
         case 'KeyD':
         case 'ArrowRight':
           keys.right = false;
+          break;
+        case 'ShiftLeft':
+        case 'ShiftRight':
+          keys.sneak = false;
           break;
         case 'Space':
           keys.jump = false;
@@ -11058,6 +11708,10 @@
       // 大洞窟のもの
       dripstone: { name: '鍾乳石', kind: 'block', block: DRIPSTONE, color: '#9a8c7c', emoji: '🪨' },
       amethyst_shard: { name: '紫水晶のかけら', kind: 'material', color: '#a86ae8', emoji: '🔮' },
+      treasure_map: { name: '宝の地図', kind: 'tmap', color: '#d8b878', emoji: '🗺️' },
+      abyss_stone: { name: '深淵の石', kind: 'block', block: ABYSS_STONE, color: '#2a2438', emoji: '⬛' },
+      glow_mushroom: { name: '光るキノコ', kind: 'block', block: GLOW_MUSHROOM, color: '#3ad8c8', emoji: '🍄' },
+      mushroom_stem: { name: 'キノコの柄', kind: 'block', block: MUSH_STEM, color: '#d8d0e0', emoji: '🤍' },
       amethyst_block: { name: '紫水晶のブロック', kind: 'block', block: AMETHYST_BLOCK, color: '#c89aff', emoji: '🟪' },
       // 海底神殿の宝。三叉の槍は水の中だと 1.5 倍の力（aquatic）。海のハートは食べると 10 分「海の加護」
       trident: { name: '三叉の槍', kind: 'sword', damage: 14, aquatic: true, trident: true, color: '#3ac8b8', emoji: '🔱', stack: 1, durability: 600 },
@@ -13053,6 +13707,7 @@
 
       if (fresh && index !== OVERWORLD) {
         if (index === NETHER) generateNether();
+        else if (index === ABYSS) generateAbyss();
         else generateSky();
         const pending = pendingDimSaves[index];
         if (pending) {
@@ -13983,6 +14638,188 @@
       playSound('roar');
     }
 
+    /* --- Abyss (深淵: 4 つ目の世界) --- */
+    // 表の世界の地下 40 m の岩盤の、さらに下にある まっくらな世界。入口は「深淵の裂け目」
+    // （岩盤の床にうまった部屋。スタート地点の近くに 1 つ、遠くに 1 つ。`undergroundSites` の kind: 'abyss_rift'）。
+    // 裂け目の上に立つと行き来できる。ここには朝が来ない。まっくらで、光るキノコ（ブロック）と松明だけがたより。
+    // 敵「しのびよる影」は目が見えず、音（`player.noise`）で気づく。Shift でそっと歩けば すぐそばまで気づかれない。
+    // 地形は異世界と同じ「横に広い大洞窟 1 枚」（乱数は worldRngState を借りて返す）。
+    const ABYSS_TOP = 18;
+    let abyssOffsetX = 0;
+    let abyssOffsetZ = 0;
+    let abyssArrival = null; // { x, y, z }（y は足の高さのマス）
+
+    function abyssFloorHeight(x, z) {
+      return Math.floor(-16 +
+        5 * Math.sin(x * 0.05 + abyssOffsetX) * Math.cos(z * 0.045 + abyssOffsetZ) +
+        2.5 * Math.sin(x * 0.12 - z * 0.1) + 1.5 * Math.cos(x * 0.21 + z * 0.17));
+    }
+
+    function abyssCeilingHeight(x, z) {
+      return Math.ceil(9 +
+        4 * Math.sin(x * 0.055 - abyssOffsetZ) * Math.cos(z * 0.05 + abyssOffsetX) +
+        2 * Math.cos(x * 0.14 + z * 0.12));
+    }
+
+    const ABYSS_WATER_LEVEL = -21;
+
+    function generateAbyss() {
+      const savedRng = worldRngState;
+      worldRngState = (worldSeed * 1597334677 + 31337) | 0;
+      abyssOffsetX = worldRandom() * 1000;
+      abyssOffsetZ = worldRandom() * 1000;
+      const lootFrom = structureLoot.length;
+      for (let x = -HALF_SIZE; x <= HALF_SIZE; x++) {
+        for (let z = -HALF_SIZE; z <= HALF_SIZE; z++) {
+          const floorY = abyssFloorHeight(x, z);
+          const ceilY = abyssCeilingHeight(x, z);
+          world[cellIndex(x, BEDROCK_Y, z)] = BEDROCK;
+          world[cellIndex(x, ABYSS_TOP, z)] = BEDROCK;
+          for (let y = BEDROCK_Y + 1; y <= floorY; y++) {
+            const r = worldRandom();
+            world[cellIndex(x, y, z)] = y < -26 && r < 0.012 ? DIAMOND_ORE : r < 0.02 ? AMETHYST : ABYSS_STONE;
+          }
+          for (let y = ceilY; y < ABYSS_TOP; y++) world[cellIndex(x, y, z)] = ABYSS_STONE;
+          for (let y = floorY + 1; y <= ABYSS_WATER_LEVEL && y < ceilY; y++) world[cellIndex(x, y, z)] = WATER; // 暗い地底湖
+        }
+      }
+      blockCount = 0;
+
+      // 光るキノコ: 大きいもの（柄＋かさ）と、床の小さいもの、天井からぶら下がるもの
+      const count = scaled(260);
+      for (let i = 0; i < count; i++) {
+        const x = worldRandInt(-HALF_SIZE + 4, HALF_SIZE - 4);
+        const z = worldRandInt(-HALF_SIZE + 4, HALF_SIZE - 4);
+        const floorY = abyssFloorHeight(x, z);
+        const ceilY = abyssCeilingHeight(x, z);
+        if (floorY <= ABYSS_WATER_LEVEL) continue;
+        const kind = worldRandom();
+        if (kind < 0.35 && ceilY - floorY > 8) {
+          const h = worldRandInt(3, Math.min(8, ceilY - floorY - 4));
+          const r = worldRandInt(1, 3);
+          for (let y = floorY + 1; y <= floorY + h; y++) forceBlock(x, y, z, MUSH_STEM);
+          for (let dx = -r; dx <= r; dx++) {
+            for (let dz = -r; dz <= r; dz++) {
+              if (dx * dx + dz * dz > r * r + 1) continue;
+              if (getBlock(x + dx, floorY + h + 1, z + dz) === 0) forceBlock(x + dx, floorY + h + 1, z + dz, GLOW_MUSHROOM);
+            }
+          }
+          forceBlock(x, floorY + h + 2, z, GLOW_MUSHROOM);
+        } else if (kind < 0.8) {
+          forceBlock(x, floorY + 1, z, GLOW_MUSHROOM);
+          if (worldRandom() < 0.4) forceBlock(x + 1, abyssFloorHeight(x + 1, z) + 1, z, GLOW_MUSHROOM);
+        } else {
+          for (let y = ceilY - 1; y >= ceilY - worldRandInt(1, 3); y--) forceBlock(x, y, z, GLOW_MUSHROOM);
+        }
+      }
+
+      // まん中: 来たときに立つ台
+      const fy = abyssFloorHeight(0, 0);
+      abyssArrival = { x: 0, y: fy + 1, z: 0 };
+
+      // 床の宝箱
+      for (let i = 0; i < scaled(8); i++) {
+        const x = worldRandInt(-HALF_SIZE + 8, HALF_SIZE - 8);
+        const z = worldRandInt(-HALF_SIZE + 8, HALF_SIZE - 8);
+        const y = abyssFloorHeight(x, z);
+        if (y <= ABYSS_WATER_LEVEL || Math.hypot(x, z) < 12) continue;
+        placeLootChest(x, y + 1, z, LOOT.altar);
+      }
+      structureLoot.splice(lootFrom).forEach(({ key, items }) => {
+        const slots = new Array(CHEST_SIZE).fill(null);
+        items.forEach((item, i) => { if (i < CHEST_SIZE) slots[i] = item; });
+        storageChests.set(key, slots);
+      });
+      blockCount = 0;
+      worldRngState = savedRng;
+    }
+
+    // 表の世界の岩盤の床にうまった、深淵への入口の部屋（生成のいちばん最後。別の乱数なので、ほかの場所はずれない）
+    function buildAbyssRift(site) {
+      const { x: cx, z: cz } = site;
+      const y0 = BEDROCK_Y; // 床は岩盤の高さ
+      for (let dx = -3; dx <= 3; dx++) {
+        for (let dz = -3; dz <= 3; dz++) {
+          for (let dy = 0; dy <= 5; dy++) {
+            const wall = Math.abs(dx) === 3 || Math.abs(dz) === 3 || dy === 4 || dy === 5;
+            const floor = dy === 0;
+            let id = 0;
+            if (floor) id = Math.abs(dx) <= 1 && Math.abs(dz) <= 1 ? ABYSS_RIFT : BEDROCK;
+            else if (wall) id = ANCIENT_BRICKS;
+            forceBlock(cx + dx, y0 + dy, cz + dz, id);
+          }
+        }
+      }
+      forceTorch(cx + 2, y0 + 2, cz + 2);
+      forceTorch(cx - 2, y0 + 2, cz - 2);
+      site.boxes.push({ x0: cx - 3, x1: cx + 3, y0: y0, y1: y0 + 5, z0: cz - 3, z1: cz + 3 });
+    }
+
+    function generateAbyssRifts() {
+      const savedRng = worldRngState;
+      worldRngState = (worldSeed * 48271 + 7777) | 0;
+      const want = [{ min: 28, max: 60 }, { min: Math.min(HALF_SIZE * 0.5, 100), max: Math.min(HALF_SIZE * 0.8, 150) }];
+      want.forEach(range => {
+        let spot = null;
+        for (let attempt = 0; attempt < 80 && !spot; attempt++) {
+          const a = worldRandom() * Math.PI * 2;
+          const d = range.min + worldRandom() * (range.max - range.min);
+          const cx = Math.round(Math.cos(a) * d);
+          const cz = Math.round(Math.sin(a) * d);
+          if (Math.abs(cx) > HALF_SIZE - 10 || Math.abs(cz) > HALF_SIZE - 10) continue;
+          if (villages.some(v => Math.hypot(cx - v.x, cz - v.z) < VILLAGE_RADIUS + 8)) continue;
+          if (undergroundSpotFree(cx, BEDROCK_Y, cz, 5, BEDROCK_Y + 6)) spot = { cx, cz };
+        }
+        if (!spot) {
+          const a = worldRandom() * Math.PI * 2;
+          spot = { cx: Math.round(Math.cos(a) * range.min), cz: Math.round(Math.sin(a) * range.min) }; // どうしても無いときは、むりやり
+        }
+        const site = { kind: 'abyss_rift', x: spot.cx, y: BEDROCK_Y, z: spot.cz, half: 5, boxes: [] };
+        buildAbyssRift(site);
+        undergroundSites.push(site);
+      });
+      worldRngState = savedRng;
+    }
+
+    let lastRiftIndex = 0;
+
+    function travelToAbyss() {
+      const px = Math.round(camera.position.x);
+      const pz = Math.round(camera.position.z);
+      lastRiftIndex = undergroundSites.findIndex(site => site.kind === 'abyss_rift' && Math.hypot(site.x - px, site.z - pz) < 6);
+      const fresh = switchDimension(ABYSS);
+      const a = abyssArrival;
+      for (let dx = -2; dx <= 2; dx++) {
+        for (let dz = -2; dz <= 2; dz++) {
+          const rift = Math.abs(dx) <= 1 && Math.abs(dz) <= 1;
+          replaceBlock(a.x + dx, a.y - 1, a.z + dz, rift ? ABYSS_RIFT : ABYSS_STONE);
+          for (let dy = 0; dy <= 3; dy++) {
+            if (isSolid(a.x + dx, a.y + dy, a.z + dz)) replaceBlock(a.x + dx, a.y + dy, a.z + dz, 0);
+          }
+        }
+      }
+      if (getBlock(a.x + 2, a.y, a.z + 2) === 0) replaceBlock(a.x + 2, a.y, a.z + 2, GLOW_MUSHROOM);
+      arriveAt(a.x, a.y - 0.5, a.z);
+      bumpStat('abyssTrips');
+      showToast(fresh
+        ? '🕳️ 深淵に来た！ まっくら…。光るキノコをたよりに、そっと歩こう（Shift）。足の下の裂け目で帰れる'
+        : '🕳️ 深淵にもどってきた');
+      playSound('roar');
+    }
+
+    function travelHomeFromAbyss() {
+      switchDimension(OVERWORLD);
+      let site = undergroundSites[lastRiftIndex];
+      if (!site || site.kind !== 'abyss_rift') site = undergroundSites.find(st => st.kind === 'abyss_rift');
+      if (site) arriveAt(site.x, BEDROCK_Y + 0.5, site.z);
+      else {
+        placePlayerOnGround(0, 0);
+        arriveAt(camera.position.x, camera.position.y - player.eye, camera.position.z);
+      }
+      showToast('🌳 表の世界にもどってきた');
+      playSound('ore');
+    }
+
     // 天空の島から表の世界へ（ベッドの復活地点か、スタート地点にもどる）
     function travelHomeFromSky() {
       switchDimension(OVERWORLD);
@@ -14304,6 +15141,18 @@
       const touching = [0.1, 0.9, 1.6].map(dy =>
         getBlock(Math.round(camera.position.x), Math.round(feetY + dy), Math.round(camera.position.z)));
       const inside = touching.includes(PORTAL);
+      // 深淵の裂け目: 上に立つと行き来できる（足の下のブロック）
+      const underFeet = getBlock(Math.round(camera.position.x), Math.round(feetY - 0.6), Math.round(camera.position.z));
+      if (underFeet === ABYSS_RIFT) {
+        if (player.justTeleported) return;
+        player.portalTimer += delta;
+        if (Math.random() < delta * 12) spawnParticles(camera.position.clone().add(new THREE.Vector3(0, -1.2, 0)), 0xb070ff, 2, 1);
+        if (player.portalTimer >= 0.8) {
+          if (inAbyss()) travelHomeFromAbyss();
+          else travelToAbyss();
+        }
+        return;
+      }
       // 天空のゲート（祭壇・帰り道）と天空の門は、ふれるとすぐに飛ぶ
       if (touching.includes(SKY_PORTAL) || touching.includes(SKY_GATEWAY)) {
         if (player.justTeleported) return;
@@ -14555,6 +15404,10 @@
         const [sx, sy] = toMap(site.x, site.z);
         drawEmoji(worldMapCtx, siteIcon(site), sx, sy, 22);
       });
+      if (treasure && home) {
+        const [tx, ty] = toMap(treasure.x, treasure.z);
+        drawEmoji(worldMapCtx, '❌', tx, ty, 26);
+      }
       const [px, py] = toMap(camera.position.x, camera.position.z);
       drawPlayerArrow(worldMapCtx, px, py, 11);
     }
@@ -14745,6 +15598,11 @@
       if (inWeb) speedFactor *= 0.3;
       if (player.slowTimer > 0) speedFactor *= 0.6;
       if (isBlocking()) speedFactor *= 0.4; // 盾で守っているあいだはゆっくり
+      // Shift で そっと歩く（遅いかわりに、音で気づく敵（深淵）に気づかれにくい）
+      if (keys.sneak) speedFactor *= 0.45;
+      const walking = keys.forward || keys.backward || keys.left || keys.right;
+      player.loud = Math.max(0, (player.loud || 0) - delta);
+      player.noise = player.loud > 0 ? 16 : walking ? (keys.sneak ? 3 : 10) : (keys.sneak ? 1.5 : 3);
 
       // 見ている向き（水平成分）を基準に前後左右を決める
       const forward = new THREE.Vector3();
@@ -14869,6 +15727,7 @@
     const NIGHT_SKY = new THREE.Color(0x0a0f2a);
     const CAVE_DARK = new THREE.Color(0x07070c);
     const NETHER_SKY = new THREE.Color(0x2a0d0d); // 異世界の赤黒いもや
+    const ABYSS_COLOR = new THREE.Color(0x020208); // 深淵の、ほとんど まっくろ
     const SKY_WORLD_COLOR = new THREE.Color(0x1a1030); // 天空の島の、むらさきの夜空
     const UNDERWATER_COLOR = new THREE.Color(0x14548c);
     const FOG_NEAR = 30;
@@ -14926,6 +15785,24 @@
         biomeDisplay.textContent = '🌌 天空の島';
         timeDisplay.textContent = '✨ ここは時間が止まっている';
         if (effectLevel('night') > 0) ambientLight.intensity = 0.8;
+        return;
+      }
+      // 深淵: まっくら。光るキノコと松明だけがたより
+      if (inAbyss()) {
+        currentDepth = 12;
+        ambientLight.color.setHex(0xc8c0ff);
+        sunLight.color.setHex(0x8878c8);
+        ambientLight.intensity = 0.07;
+        sunLight.intensity = 0.02;
+        torchLight.intensity = 2.6;
+        scene.background.copy(ABYSS_COLOR);
+        scene.fog.color.copy(ABYSS_COLOR);
+        scene.fog.near = 6;
+        scene.fog.far = effectLevel('night') > 0 ? 60 : 34;
+        depthDisplay.textContent = `深淵（高さ ${Math.round(feetY)}）`;
+        biomeDisplay.textContent = '🕳️ 深淵';
+        timeDisplay.textContent = keys.sneak ? '🤫 そっと歩いている（影に気づかれにくい）' : '🔊 歩くと影に気づかれる（Shift でそっと歩く）';
+        if (effectLevel('night') > 0) ambientLight.intensity = 0.6;
         return;
       }
       // 異世界には地表が無いので、天井からの深さであつかう
@@ -15250,9 +16127,11 @@
       ['🐾 動物', ['pig', 'cow', 'chicken']],
       ['🏘️ 村の人', ['villager']],
       ['🌌 天空の島の敵', ['enderman', 'sky_knight']],
+      ['🕳️ 深淵の敵', ['lurker']],
       ['🌊 海の生き物', ['fish', 'squid', 'drowned', 'sea_guardian']]
     ];
     const MOB_INFO = {
+      lurker: { emoji: '👤', where: '深淵', tip: '目が見えない。音で気づく。Shift でそっと歩けば すぐそばまで気づかれない。光るキノコを落とす' },
       zombie: { emoji: '🧟', where: '夜の地上', tip: '両手をのばして追いかけてきてパンチする。朝になると燃える。腐った肉を落とす' },
       husk: { emoji: '🏜️', where: '砂漠の夜', tip: '砂漠のゾンビ。昼になっても燃えない' },
       creeper: { emoji: '💥', where: '夜の地上', tip: '近づくとシューッと点滅して大爆発！ 火薬を落とす（TNT の材料）' },
@@ -15459,7 +16338,7 @@
       ['🔩 材料', def => def.kind === 'material'],
       ['🍖 食べ物', def => def.kind === 'food'],
       ['⚔️ 武器と防具', def => def.kind === 'sword' || def.kind === 'armor'],
-      ['🧰 道具', def => ['pickaxe', 'hoe', 'bow', 'shield', 'bucket', 'bag', 'igniter', 'bottle', 'seeds', 'book', 'eye', 'pearl'].includes(def.kind)],
+      ['🧰 道具', def => ['pickaxe', 'hoe', 'bow', 'shield', 'bucket', 'bag', 'igniter', 'bottle', 'seeds', 'book', 'eye', 'pearl', 'tmap'].includes(def.kind)],
       ['🧪 ポーション', def => def.kind === 'potion']
     ];
     function renderItemsTab() {
@@ -15548,6 +16427,7 @@
       const over = dimensions[OVERWORLD];
       const nether = dimensions[NETHER];
       const sky = dimensions[SKY];
+      const abyss = dimensions[ABYSS];
       const packDim = d => ({
         changes: Object.fromEntries(d.blockChanges),
         storageChests: Object.fromEntries(d.storageChests),
@@ -15587,11 +16467,13 @@
         lairsDefeated,       // すみかのボス（古いセーブには無い＝まだ倒していない）
         lairChestsLooted,
         stats,               // 記録と実績（古いセーブには無い＝0 から数える）
+        treasure,            // 宝の地図の宝（無ければ null）
         dayCount,            // 何日目か（赤い月の周期。古いセーブには無い＝1 日目から）
         bloodMoon,
         villages: villageState.map(v => v.pop), // 村ごとに住んでいる人数（古いセーブには無い＝みんないる）
         rematch,             // 覚醒したボスをたおした記録（古いセーブには無い＝まだ）
         nether: nether ? packDim(nether) : pendingDimSaves[NETHER], // まだ行っていなければ null（読んだけれどまだ行っていなければ、そのまま書きもどす）
+        abyss: abyss ? packDim(abyss) : pendingDimSaves[ABYSS], // 深淵（同じ）
         sky: sky ? packDim(sky) : pendingDimSaves[SKY],          // 天空の島（同じ）
         savedAt: Date.now()
       };
@@ -15640,6 +16522,7 @@
       lairChestsLooted = data.lairChestsLooted || {};
       stats = { ...defaultStats(), ...(data.stats || {}) };
       dayCount = data.dayCount || 1;
+      treasure = data.treasure && Number.isFinite(data.treasure.x) ? data.treasure : null;
       if (data.bloodMoon) bloodMoon = { active: false, failed: false, kills: 0, warned: false, ...data.bloodMoon };
       if (data.rematch && data.rematch.defeated) rematch = { defeated: { ...data.rematch.defeated } };
       if (Array.isArray(data.villages)) {
@@ -15656,7 +16539,8 @@
       // 異世界の中身は、行ったときに入れる。前に異世界にいたなら、そのまま異世界から再開する
       pendingDimSaves[NETHER] = data.nether || null;
       pendingDimSaves[SKY] = data.sky || null;
-      if (data.dimension === NETHER || data.dimension === SKY) switchDimension(data.dimension);
+      pendingDimSaves[ABYSS] = data.abyss || null;
+      if (data.dimension === NETHER || data.dimension === SKY || data.dimension === ABYSS) switchDimension(data.dimension);
       saveStatus.textContent = `💾 セーブデータから再開します（${new Date(data.savedAt).toLocaleString('ja-JP')}）`;
     }
 
@@ -15714,7 +16598,7 @@
           size: (data.worldSize || 160) + 1,
           cleared: !!(data.lairsDefeated && data.lairsDefeated.sky_dragon),
           king: !!(data.lairsDefeated && data.lairsDefeated.sky_king),
-          where: data.dimension === NETHER ? '🔥 異世界' : data.dimension === SKY ? '🌌 天空の島' : '🌍 表の世界'
+          where: data.dimension === NETHER ? '🔥 異世界' : data.dimension === SKY ? '🌌 天空の島' : data.dimension === ABYSS ? '🕳️ 深淵' : '🌍 表の世界'
         };
       } catch (e) {
         return { broken: true, bytes: raw.length };
@@ -15993,7 +16877,7 @@
         caverns,
         ravines,
         isWaterAt,
-        spawnSurfaceMob,
+        spawnSurfaceMob, makeElite, maybeElite, onEliteDefeated, readTreasureMap, updateTreasure, arrowTraps, pendingTrapFloors, updateTraps, TRAP_FLOOR, ARROW_TRAP, generateJungle, jungleOn: () => jungleActive, getTreasure: () => treasure, travelToAbyss, travelHomeFromAbyss, inAbyss, ABYSS_RIFT, keys, raid, startRaid, updateRaid, endRaid, villages, villageState,
         spawnUndergroundMob,
         spawnMob(type, x, y, z, size = 1) {
           const mob = createMob(type, x, y, z, size);
@@ -16017,7 +16901,7 @@
         updateSpawning,
         damagePlayer,
         desiredMobCount,
-        spawnSurfaceMob,
+        spawnSurfaceMob, makeElite, maybeElite, onEliteDefeated, readTreasureMap, updateTreasure, arrowTraps, pendingTrapFloors, updateTraps, TRAP_FLOOR, ARROW_TRAP, generateJungle, jungleOn: () => jungleActive, getTreasure: () => treasure, travelToAbyss, travelHomeFromAbyss, inAbyss, ABYSS_RIFT, keys, raid, startRaid, updateRaid, endRaid, villages, villageState,
         ACHIEVEMENTS,
         checkAchievements,
         openCodex,
