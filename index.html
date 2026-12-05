@@ -2424,6 +2424,31 @@
       ctx.fillRect(0, 8, 16, 8);
       ctx.fillRect(0, 14, 2, 2);
     });
+    // 色つきベッド(羊毛で作る)。赤は前からのベッド(38)。ほかの 5 色は 100 番から
+    const BED_COLORS = [
+      { key: 'blue', name: '青', color: '#2c5cc8', dark: '#1c449a' },
+      { key: 'yellow', name: '黄色', color: '#e8c82c', dark: '#c0a01c' },
+      { key: 'green', name: '緑', color: '#3c9a3c', dark: '#2c7a2c' },
+      { key: 'white', name: '白', color: '#e8e8e8', dark: '#b8b8b8' },
+      { key: 'black', name: '黒', color: '#2a2a2a', dark: '#141414' }
+    ];
+    BED_COLORS.forEach(c => {
+      textures[`bedTop_${c.key}`] = createPixelTexture(ctx => {
+        ctx.fillStyle = c.color;
+        ctx.fillRect(0, 0, 16, 16);
+        ctx.fillStyle = '#f0f0f0';
+        ctx.fillRect(2, 1, 12, 4);
+        ctx.fillStyle = c.dark;
+        ctx.fillRect(0, 6, 16, 1);
+      });
+      textures[`bedSide_${c.key}`] = createPixelTexture(ctx => {
+        ctx.fillStyle = c.color;
+        ctx.fillRect(0, 0, 16, 8);
+        ctx.fillStyle = '#8a6236';
+        ctx.fillRect(0, 8, 16, 8);
+        ctx.fillRect(0, 14, 2, 2);
+      });
+    });
     textures.furnaceFront = createPixelTexture(ctx => {
       speckle(ctx, '#7a7a7a', ['#6a6a6a', '#8a8a8a'], 50);
       ctx.fillStyle = '#444';
@@ -2648,7 +2673,8 @@
       'gravel', 'seagrass', 'kelp', 'coralPink', 'coralOrange', 'coralPurple',
       'prismarine', 'prismarineBricks', 'darkPrismarine', 'seaLantern',
       'dripstone', 'amethyst', 'amethystBlock',
-      'abyssStone', 'glowShroom', 'abyssRift', 'mushStem', 'trapFloor', 'arrowTrap'
+      'abyssStone', 'glowShroom', 'abyssRift', 'mushStem', 'trapFloor', 'arrowTrap',
+      ...BED_COLORS.flatMap(c => [`bedTop_${c.key}`, `bedSide_${c.key}`])
     ];
     const ATLAS_COLS = 8;
     const ATLAS_ROWS = Math.ceil(ATLAS_TILES.length / ATLAS_COLS);
@@ -2789,6 +2815,9 @@
       97: { name: 'キノコの柄', tiles: same('mushStem'), tier: 0, drop: 'mushroom_stem', map: '#d8d0e0' },
       63: { name: '異世界のゲート', tiles: same('portal'), tier: 99, seeThrough: true, solid: false, light: true, portal: true, render: 'glass', map: '#9a4aff' }
     };
+    BED_COLORS.forEach((c, i) => {
+      BLOCKS[100 + i] = { name: `${c.name}のベッド`, tiles: [tile(`bedTop_${c.key}`), tile('planks'), tile(`bedSide_${c.key}`)], tier: 0, drop: `${c.key}_bed`, bed: true, map: c.color };
+    });
     const GRASS = 1;
     const DIRT = 2;
     const STONE = 3;
@@ -6565,7 +6594,7 @@
       player.portalTimer = 0;
       player.justTeleported = false;
       // ベッドで復活地点を決めていて、ベッドが残っていればそこから
-      if (spawnPoint && getBlock(spawnPoint.x, spawnPoint.y - 0.5, spawnPoint.z) === BED) {
+      if (spawnPoint && (BLOCKS[getBlock(spawnPoint.x, spawnPoint.y - 0.5, spawnPoint.z)] || {}).bed) {
         camera.position.set(spawnPoint.x, spawnPoint.y + player.eye, spawnPoint.z);
         player.velocity.set(0, 0, 0);
       } else {
@@ -6799,6 +6828,52 @@
       addBox(group, [0.1, 0.08, 0.14], new THREE.MeshLambertMaterial({ color: 0xf0a020 }), [0, 0.68, 0.38]); // くちばし
       addBox(group, [0.1, 0.12, 0.1], new THREE.MeshLambertMaterial({ color: 0xd03030 }), [0, 0.88, 0.2]);  // とさか
       return { group, head, legs };
+    }
+
+    // ヒツジ: もこもこの毛(色はいろいろ。woolKey の羊毛を落とす)
+    const SHEEP_COLORS = [['white', 0xf0f0f0, 70], ['black', 0x383838, 12], ['yellow', 0xe8c82c, 6], ['red', 0xd04a3c, 6], ['blue', 0x3c6ad0, 6]];
+    function buildSheep() {
+      const group = new THREE.Group();
+      let r = Math.random() * 100;
+      let pick = SHEEP_COLORS[0];
+      for (const c of SHEEP_COLORS) { r -= c[2]; if (r <= 0) { pick = c; break; } }
+      const wool = new THREE.MeshLambertMaterial({ color: pick[1] });
+      const skin = new THREE.MeshLambertMaterial({ color: 0xd8c4a8 });
+      const legs = buildFourLegs(group, [0.6, 0.55, 0.9], 0.65, pick[1], [0.12, 0.4, 0.12], 0.2, [0.18, 0.28]);
+      legs.forEach(leg => { leg.material = skin; });
+      const head = addBox(group, [0.32, 0.34, 0.34], skin, [0, 0.8, 0.58]);
+      addBox(group, [0.38, 0.14, 0.38], wool, [0, 1.0, 0.52]); // 頭の毛
+      return { group, head, legs, woolKey: pick[0] };
+    }
+
+    // ウサギ: 小さくて耳が長い。人が近づくと逃げる(skittish)
+    function buildRabbit() {
+      const group = new THREE.Group();
+      const color = [0x9a7a52, 0xe8e4dc, 0x8a8480][Math.floor(Math.random() * 3)];
+      const fur = new THREE.MeshLambertMaterial({ color });
+      const legs = buildFourLegs(group, [0.26, 0.24, 0.4], 0.26, color, [0.07, 0.14, 0.07], 0.07, [0.09, 0.14]);
+      const head = addBox(group, [0.2, 0.2, 0.22], fur, [0, 0.4, 0.24]);
+      addBox(group, [0.05, 0.22, 0.05], fur, [-0.05, 0.62, 0.2]); // 耳
+      addBox(group, [0.05, 0.22, 0.05], fur, [0.05, 0.62, 0.2]);
+      addBox(group, [0.1, 0.1, 0.1], new THREE.MeshLambertMaterial({ color: 0xf4f4f4 }), [0, 0.3, -0.24]); // しっぽ
+      return { group, head, legs };
+    }
+
+    // キツネ: オレンジの体、白い胸、ふさふさのしっぽ
+    function buildFox() {
+      const group = new THREE.Group();
+      const fur = new THREE.MeshLambertMaterial({ color: 0xd8742a });
+      const white = new THREE.MeshLambertMaterial({ color: 0xf4eee4 });
+      const legs = buildFourLegs(group, [0.34, 0.32, 0.7], 0.42, 0xd8742a, [0.09, 0.3, 0.09], 0.15, [0.11, 0.22]);
+      legs.forEach(leg => { leg.material = new THREE.MeshLambertMaterial({ color: 0x3a2a20 }); });
+      const head = addBox(group, [0.3, 0.26, 0.28], fur, [0, 0.58, 0.45]);
+      addBox(group, [0.14, 0.12, 0.16], white, [0, 0.52, 0.63]); // 口
+      addBox(group, [0.07, 0.12, 0.05], fur, [-0.1, 0.78, 0.42]); // 耳
+      addBox(group, [0.07, 0.12, 0.05], fur, [0.1, 0.78, 0.42]);
+      const tail = addBox(group, [0.16, 0.16, 0.5], fur, [0, 0.5, -0.55]);
+      tail.rotation.x = -0.4;
+      addBox(group, [0.16, 0.16, 0.12], white, [0, 0.4, -0.78]);
+      return { group, head, legs, tail };
     }
 
     // オオカミ: 灰色の体と、とがった耳としっぽ。なかまになると赤い首輪がつく(collar)
@@ -7356,6 +7431,9 @@
       pig: { name: 'ブタ', emoji: '🐷', ai: 'passive', passive: true, noBurn: true, health: 10, speed: 1.4, radius: 0.35, height: 1.0, sight: 10, drop: 'raw_meat', dropCount: [1, 2], build: buildPig },
       cow: { name: 'ウシ', emoji: '🐮', ai: 'passive', passive: true, noBurn: true, health: 12, speed: 1.2, radius: 0.4, height: 1.3, sight: 10, drop: 'raw_meat', dropCount: [2, 3], build: buildCow },
       chicken: { name: 'ニワトリ', emoji: '🐔', ai: 'passive', passive: true, noBurn: true, health: 6, speed: 1.6, radius: 0.25, height: 0.9, sight: 10, drop: 'feather', dropCount: [1, 2], build: buildChicken },
+      sheep: { name: 'ヒツジ', emoji: '🐑', ai: 'passive', passive: true, noBurn: true, health: 8, speed: 1.3, radius: 0.4, height: 1.1, sight: 10, drop: 'raw_meat', dropCount: [1, 2], build: buildSheep },
+      rabbit: { name: 'ウサギ', emoji: '🐰', ai: 'passive', passive: true, skittish: true, noBurn: true, health: 3, speed: 2.6, radius: 0.18, height: 0.5, sight: 8, drop: 'raw_meat', dropCount: [1, 1], build: buildRabbit },
+      fox: { name: 'キツネ', emoji: '🦊', ai: 'passive', passive: true, skittish: true, noBurn: true, health: 8, speed: 2.8, radius: 0.28, height: 0.7, sight: 12, drop: 'raw_meat', dropCount: [1, 1], build: buildFox },
       // ペット候補(野生のうちは歩き回るだけ。tameWith の食べ物をあげるとなかまになる。pet: true)
       wolf: { name: 'オオカミ', emoji: '🐺', ai: 'pet', passive: true, pet: true, tameWith: 'bone', noBurn: true, health: 16, speed: 3.0, radius: 0.32, height: 0.85, sight: 16, damage: 4, build: buildWolf },
       cat: { name: 'ネコ', emoji: '🐱', ai: 'pet', passive: true, pet: true, tameWith: 'raw_fish', noBurn: true, health: 10, speed: 3.0, radius: 0.22, height: 0.6, sight: 12, damage: 0, build: buildCat },
@@ -7367,9 +7445,9 @@
     const ANIMALS = ['pig', 'cow', 'chicken'];
     // 地形ごとに出てくる動物(明るい草の上だけ)。[種類, 出やすさ]
     const ANIMAL_BY_BIOME = {
-      plains: [['pig', 3], ['cow', 3], ['chicken', 3], ['cat', 1], ['horse', 2]],
-      forest: [['pig', 2], ['cow', 1], ['chicken', 2], ['wolf', 3]],
-      snow: [['pig', 1], ['cow', 1], ['wolf', 2]],
+      plains: [['pig', 3], ['cow', 3], ['chicken', 3], ['sheep', 4], ['rabbit', 2], ['cat', 1], ['horse', 2]],
+      forest: [['pig', 2], ['cow', 1], ['chicken', 2], ['sheep', 1], ['wolf', 3], ['fox', 3], ['rabbit', 1]],
+      snow: [['pig', 1], ['cow', 1], ['wolf', 2], ['fox', 3], ['rabbit', 2]],
       default: [['pig', 3], ['cow', 3], ['chicken', 3]]
     };
     const SOLO_ANIMALS = ['cat', 'fox', 'horse'];
@@ -9023,6 +9101,11 @@
 
       if (mob.elite) onEliteDefeated(mob);
 
+      if (mob.woolKey && mob.growTimer <= 0) { // ヒツジは羊毛を落とす(色つきベッドの材料)
+        const wool = rand(1, 3);
+        giveOrDrop(`wool_${mob.woolKey}`, wool);
+        showToast(`🧶 ${ITEMS[`wool_${mob.woolKey}`].name} ×${wool} を手に入れた`);
+      }
       let drop = mob.def.drop;
       if (mob.def.ai === 'ranged') {
         giveOrDrop('arrow', rand(1, 2)); // 矢も落とす
@@ -9481,6 +9564,7 @@
             if (Math.random() < delta * 4) spawnParticles(center, 0xff77aa, 1, 1);
             tryBreed(mob);
           }
+          if (mob.def.skittish && flatDist < 6 && mob.fleeTimer <= 0 && mob.growTimer <= 0) mob.fleeTimer = 1.5; // ウサギとキツネは、人が近づくと逃げる
           if (mob.fleeTimer > 0) {
             mob.fleeTimer -= delta;
             mob.moveX = -toPlayer.x * mob.speed * 2;
@@ -12079,8 +12163,14 @@
       { key: 'black', name: '黒', block: 32, color: '#2a2a2a', emoji: '⬛', dye: '🖤' }
     ];
     COLOR_LIST.forEach(c => {
+      ITEMS[`wool_${c.key}`] = { name: `${c.name}の羊毛`, kind: 'material', color: c.color, emoji: '🧶' };
       ITEMS[`${c.key}_block`] = { name: `${c.name}のブロック`, kind: 'block', block: c.block, color: c.color, emoji: c.emoji };
       ITEMS[`${c.key}_dye`] = { name: `${c.name}の染料`, kind: 'material', color: c.color, emoji: c.dye };
+    });
+
+    // 色つきベッド(羊毛 3 + 木の板 3)
+    BED_COLORS.forEach((c, i) => {
+      ITEMS[`${c.key}_bed`] = { name: `${c.name}のベッド`, kind: 'block', block: 100 + i, color: c.color, emoji: '🛏️' };
     });
 
     /* --- Potions (ポーション) --- */
@@ -12405,6 +12495,10 @@
       shaped('chest', 1, ['PPP', 'P.P', 'PPP'], { P: 'planks' }),
       shaped('furnace', 1, ['SSS', 'S.S', 'SSS'], { S: 'stone' }),
       shaped('bed', 1, ['XXX', 'PPP'], { X: 'string', P: 'planks' }),
+      shaped('bed', 1, ['WWW', 'PPP'], { W: 'wool_red', P: 'planks' }),
+      ...BED_COLORS.map(c => shaped(`${c.key}_bed`, 1, ['WWW', 'PPP'], { W: `wool_${c.key}`, P: 'planks' })),
+      // 羊毛は染料で色を変えられる(白い羊毛 + 染料)
+      ...['red', 'yellow', 'blue', 'green', 'black'].map(k => shapeless(`wool_${k}`, 1, ['wool_white', `${k}_dye`])),
       shaped('big_bag', 1, ['XXX', 'X.X', 'XXX'], { X: 'string' }),
       shaped('ladder', 3, ['K.K', 'KKK', 'K.K'], { K: 'stick' }),
       shaped('door', 1, ['PP', 'PP', 'PP'], { P: 'planks' }),
@@ -15147,7 +15241,7 @@
     // 天空の島から表の世界へ（ベッドの復活地点か、スタート地点にもどる）
     function travelHomeFromSky() {
       switchDimension(OVERWORLD);
-      if (spawnPoint && getBlock(spawnPoint.x, spawnPoint.y - 0.5, spawnPoint.z) === BED) arriveAt(spawnPoint.x, spawnPoint.y, spawnPoint.z);
+      if (spawnPoint && (BLOCKS[getBlock(spawnPoint.x, spawnPoint.y - 0.5, spawnPoint.z)] || {}).bed) arriveAt(spawnPoint.x, spawnPoint.y, spawnPoint.z);
       else {
         placePlayerOnGround(0, 0);
         arriveAt(camera.position.x, camera.position.y - player.eye, camera.position.z);
@@ -16569,7 +16663,7 @@
       ['🌙 地上の敵（夜に出る）', ['zombie', 'skeleton', 'creeper', 'spider', 'husk', 'stray', 'witch']],
       ['🕳️ 地下の敵', ['slime', 'bat', 'guardian']],
       ['🔥 異世界の敵', ['zombie_piglin', 'wither_skeleton', 'magma_cube', 'blaze', 'ghast']],
-      ['🐾 動物', ['pig', 'cow', 'chicken', 'wolf', 'cat', 'horse']],
+      ['🐾 動物', ['pig', 'cow', 'chicken', 'sheep', 'rabbit', 'fox', 'wolf', 'cat', 'horse']],
       ['🏘️ 村の人', ['villager']],
       ['🌌 天空の島の敵', ['enderman', 'sky_knight']],
       ['🕳️ 深淵の敵', ['lurker']],
@@ -16599,6 +16693,9 @@
       pig: { emoji: '🐷', where: '明るい草原', tip: '生肉を落とす（かまどで焼ける）。小麦を持つとついてくる' },
       cow: { emoji: '🐮', where: '明るい草原', tip: '生肉をたくさん落とす。小麦をあげた 2 匹から赤ちゃんが生まれる' },
       chicken: { emoji: '🐔', where: '明るい草原', tip: '羽根（矢の材料）を落とす' },
+      sheep: { emoji: '🐑', where: '草原', tip: 'たおすと羊毛を落とす（白・黒・ときどき色つき）。羊毛 3 + 木の板 3 で、色つきのベッドが作れる。白い羊毛は染料で色を変えられる' },
+      rabbit: { emoji: '🐰', where: '草原・雪原', tip: '人が近づくと逃げる。生肉を落とす' },
+      fox: { emoji: '🦊', where: '森・雪原', tip: 'すばしっこくて、人が近づくと逃げる。生肉を落とす' },
       wolf: { emoji: '🐺', where: '森・雪原', tip: '骨をあげるとなかまになる（骨はスケルトンが落とす）。なかまのオオカミは、いっしょに敵と戦ってくれる。右クリックで すわる/ついてくる' },
       horse: { emoji: '🐴', where: '草原', tip: '右クリックで乗れる（Shift でおりる）。歩くより 2 倍以上速く走れて、高くジャンプできる。一度乗ると自分の馬になって、遠くはなれても そばにもどってくる' },
       cat: { emoji: '🐱', where: '草原', tip: '生の魚をあげるとなかまになる。ネコの近くでは、クリーパーが爆発せずに逃げていく' },
