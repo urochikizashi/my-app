@@ -4323,6 +4323,7 @@
     // 生成のいちばん最後に作るので、前からあるワールドでも地上の建物の場所は変わらない
     const SITE_KINDS = {
       nest: { name: '大グモの巣', emoji: '🕸️' },
+      ice_castle: { name: '氷の城', emoji: '🏰' },
       ruins: { name: '古代遺跡', emoji: '🏛️' },
       mineshaft: { name: '廃坑', emoji: '⛏️' },
       spawner: { name: '敵の湧くかご', emoji: '👾' },
@@ -4592,6 +4593,13 @@
         loot: [['heart_of_sea', 2], ['prismarine_shard', 24], ['diamond', 10], ['golden_apple', 3]],
         specials: [['sea_king_trident', { loyalty: 3, impaling: 3 }], ['enchanted_book', { channeling: 1 }], ['enchanted_book', { riptide: 3 }]]
       },
+      // 雪原の地下の氷の城にいる。床をこおらせてすべらせ、ストレイを呼ぶ
+      ice_queen: {
+        key: 'ice_queen', type: 'ice_queen', emoji: '❄️',
+        hint: '雪原の地下の、氷の城',
+        loot: [['diamond', 14], ['emerald', 16], ['golden_apple', 4], ['ice', 32]],
+        specials: [['diamond_sword', { sharpness: 4 }], ['enchanted_book', { protection: 4 }]]
+      },
       // 最後のドラゴン。天空の祭壇のゲートから行く「天空の島」のまん中にいる
       sky_dragon: {
         key: 'sky_dragon', type: 'sky_dragon', emoji: '🐲',
@@ -4705,6 +4713,32 @@
       forceTorch(cx - 3, fy, cz - 3);
       site.boxes.push({ x0: cx - r, x1: cx + r, y0: fy - 1, y1: fy + height, z0: cz - r, z1: cz + r });
       registerLair('spider_queen', OVERWORLD, cx, fy, cz, r, height, { x: cx + 3, y: fy, z: cz });
+    }
+
+    // 氷の城: 雪原の地下の、氷のドーム。氷の女王のすみか。床も壁も氷。
+    // 乱数(worldRandom)を使わない（前からのワールドのほかの場所がずれないように。置き場所をさがすのは ensureLairs）
+    function buildIceCastle(site) {
+      const { x: cx, y: fy, z: cz } = site;
+      const r = 11;
+      const height = 9;
+      for (let dx = -r - 1; dx <= r + 1; dx++) {
+        for (let dz = -r - 1; dz <= r + 1; dz++) {
+          const dist = Math.hypot(dx, dz);
+          if (dist > r + 1.2) continue;
+          const top = Math.round(height * Math.sqrt(Math.max(0, 1 - (Math.min(dist, r) / r) ** 2)));
+          for (let dy = -1; dy <= top + 1; dy++) {
+            const inside = dist <= r && dy >= 0 && dy <= top;
+            forceBlock(cx + dx, fy + dy, cz + dz, inside ? 0 : ICE);
+          }
+        }
+      }
+      // 四すみの氷の柱と、まん中の氷の台
+      for (const [px, pz] of [[-6, -6], [6, -6], [-6, 6], [6, 6]]) {
+        for (let dy = 0; dy <= 6; dy++) forceBlock(cx + px, fy + dy, cz + pz, ICE);
+        forceTorch(cx + px + (px < 0 ? 1 : -1), fy + 1, cz + pz);
+      }
+      site.boxes.push({ x0: cx - r - 1, x1: cx + r + 1, y0: fy - 1, y1: fy + height + 1, z0: cz - r - 1, z1: cz + r + 1 });
+      registerLair('ice_queen', OVERWORLD, cx, fy, cz, r, height, { x: cx, y: fy, z: cz + 8 });
     }
 
     const UNDERGROUND_PLAN = [
@@ -5674,6 +5708,22 @@
           break;
         }
       }
+      // 氷の城（氷の女王）。雪原の地下に 1 つ。雪原が無ければ、どこかの地下
+      if (!bossLairs.some(l => l.key === 'ice_queen')) {
+        for (let attempt = 0; attempt < 4000; attempt++) {
+          const cx = worldRandInt(-ARRAY_HALF + 20, ARRAY_HALF - 20);
+          const cz = worldRandInt(-ARRAY_HALF + 20, ARRAY_HALF - 20);
+          if (attempt < 3000 && biomeAt(cx, cz) !== 'snow') continue;
+          if (oceanFactor(cx, cz) > 0) continue;
+          const fy = worldRandInt(-24, -14);
+          if (!undergroundSpotFree(cx, fy, cz, 13, fy + 11)) continue;
+          if (playerNear(cx, cz, 13, fy - 2, fy + 11)) continue;
+          const site = { kind: 'ice_castle', x: cx, y: fy, z: cz, half: 13, boxes: [] };
+          buildIceCastle(site);
+          undergroundSites.push(site);
+          break;
+        }
+      }
       if (!bossLairs.some(l => l.key === 'mummy')) {
         // 砂漠の平らな所にピラミッドを建てる（最初のピラミッドなので、地下が王の間になる）。砂漠が無ければ、どこか平らな所
         for (let attempt = 0; attempt < 6000; attempt++) {
@@ -6601,6 +6651,29 @@
       return { group, head, legs: [legL, legR], arms: [armL, armR] };
     }
 
+    // 氷の女王: 氷のドレスに、とがった氷の冠
+    function buildIceQueen() {
+      const group = new THREE.Group();
+      const dress = new THREE.MeshLambertMaterial({ color: 0xbfe6ff });
+      const frost = new THREE.MeshLambertMaterial({ color: 0xeaf8ff });
+      const crystal = new THREE.MeshBasicMaterial({ color: 0x7fd8ff });
+      addBox(group, [1.0, 1.0, 0.6], dress, [0, 0.7, 0]);          // ドレスのすそ
+      addBox(group, [0.7, 0.9, 0.45], dress, [0, 1.65, 0]);        // 胴
+      const head = addBox(group, [0.65, 0.65, 0.65], faceMaterials({ color: 0xeaf8ff }, textures.strayFace), [0, 2.45, 0]);
+      for (let i = -1; i <= 1; i++) { // 氷の冠
+        const spike = addBox(group, [0.14, 0.45 + (i === 0 ? 0.25 : 0), 0.14], crystal, [i * 0.22, 3.0 + (i === 0 ? 0.1 : 0), 0]);
+        spike.userData.noTint = true;
+      }
+      addBox(group, [0.9, 0.3, 0.1], frost, [0, 1.95, -0.28]);     // 氷のマント
+      const armL = addBox(group, [0.24, 0.9, 0.24], dress, [-0.5, 1.6, 0.15]);
+      const armR = addBox(group, [0.24, 0.9, 0.24], dress, [0.5, 1.6, 0.15]);
+      armL.rotation.x = Math.PI / 3;
+      armR.rotation.x = Math.PI / 3;
+      const legL = addBox(group, [0.01, 0.01, 0.01], dress, [-0.2, 0.1, 0]); // すそで見えない足（歩きの動き用）
+      const legR = addBox(group, [0.01, 0.01, 0.01], dress, [0.2, 0.1, 0]);
+      return { group, head, legs: [legL, legR], arms: [armL, armR] };
+    }
+
     // 異世界のドラゴン: 首・頭・つばさ・しっぽ。空を飛ぶ
     function buildNetherDragon() {
       return buildDragonModel({ skin: 0x2a1416, belly: 0x5a2420, wing: 0x4a1a1c, leg: 0x231012, glow: 0xff7a1a, face: textures.dragonFace });
@@ -6807,6 +6880,7 @@
       spider_queen: { name: '大グモの女王', ai: 'lairboss', health: 380, speed: 3.6, radius: 1.0, height: 1.7, sight: 26, damage: 5, boss: true, noBurn: true, climbs: true, build: buildSpiderQueen },
       elder_guardian: { name: '長老の番人', ai: 'lairboss', swims: true, health: 900, speed: 2.6, radius: 1.1, height: 2.0, sight: 30, damage: 10, boss: true, noBurn: true, ignoresTorch: true, build: buildElderGuardian },
       mummy: { name: 'ファラオのミイラ', ai: 'lairboss', health: 520, speed: 1.9, radius: 0.55, height: 2.9, sight: 24, damage: 9, boss: true, noBurn: true, build: buildMummy },
+      ice_queen: { name: '氷の女王', ai: 'lairboss', health: 800, speed: 2.4, radius: 0.55, height: 3.2, sight: 30, damage: 8, boss: true, noBurn: true, ignoresTorch: true, build: buildIceQueen },
       nether_dragon: { name: '異世界のドラゴン', ai: 'lairboss', dragon: true, health: 1500, speed: 5.0, radius: 1.3, height: 2.6, sight: 48, damage: 14, fireImmune: true, boss: true, noBurn: true, flying: true, build: buildNetherDragon },
       // 最後のドラゴン（天空の島）。動きは異世界のドラゴンと同じで、ずっと強い（bossPower で攻撃が強くなる）
       sky_king: { name: '天空の王', ai: 'lairboss', bossPower: 1.3, health: 3600, speed: 3.0, radius: 0.6, height: 2.8, sight: 40, damage: 14, boss: true, noBurn: true, ignoresTorch: true, build: buildSkyKing },
@@ -8733,6 +8807,8 @@
         updateElderGuardian(mob, delta, { dist, flatDist, toPlayer, target, outside, power, melee, playerCenter });
       } else if (mob.type === 'sky_king') {
         updateSkyKing(mob, delta, { dist, flatDist, target, outside, power, melee, playerCenter });
+      } else if (mob.type === 'ice_queen') {
+        updateIceQueen(mob, delta, { dist, flatDist, target, outside, power, melee, playerCenter });
       } else {
         // ミイラ: おそいが強い。当たると毒。砂の衝撃波と、ハスクを呼ぶ
         const reach = mob.radius + 1.6;
@@ -9142,6 +9218,77 @@
       }
     }
 
+    /* --- Ice Queen (氷の女王: 雪原の地下の氷の城のボス) --- */
+    // 床をこおらせる: プレイヤーはつるつるすべる（止まれず、向きも変えにくい。player.iceTimer のあいだ。updatePhysics）。
+    // こおっているあいだ、女王も氷の上をすべって突進してくる（突進のあいだにジャンプでもすべりは止まらない）。
+    // ストレイを呼ぶ（矢に当たると足が遅くなる）。氷のつぶてを投げる。
+    // 第 2 形態: こおる時間がのびる・氷柱の雨（rainAttack）。最終形態: ストレイがもっと来る・床がほとんどずっとこおる
+    const ICE_FREEZE = { every: [12, 9, 7], time: [5, 6, 8], strays: [2, 3, 4], maxStrays: [3, 4, 6], summonEvery: [18, 14, 11] }; // 形態ごと
+    function updateIceQueen(mob, delta, { dist, flatDist, target, outside, power, melee, playerCenter }) {
+      const p = mob.group.position;
+      const f = (mob.form || 1) - 1;
+      mob.iceSkate = Math.max(0, (mob.iceSkate || 0) - delta);
+      const skating = mob.iceSkate > 0;
+      const reach = mob.radius + 1.5;
+      if (flatDist > reach) {
+        const speed = mob.speed * (skating ? 1.5 : 1);
+        mob.moveX = target.x * speed;
+        mob.moveZ = target.z * speed;
+        walkAnimation(mob, 1.2);
+      }
+      // さむさでかじかむ（当たると足が遅くなる）
+      if (dist < reach + 0.5 && mob.attackTimer <= 0) {
+        mob.attackTimer = 1.5;
+        damagePlayer(melee(), target.clone());
+        player.slowTimer = Math.max(player.slowTimer || 0, 3);
+      }
+      // 床をこおらせる
+      mob.freezeTimer = (mob.freezeTimer ?? 4) - delta;
+      if (mob.freezeTimer <= 0 && !outside) {
+        mob.freezeTimer = ICE_FREEZE.every[f];
+        mob.iceSkate = ICE_FREEZE.time[f];
+        player.iceTimer = ICE_FREEZE.time[f];
+        mob.dashTimer = 1;
+        playSound('slam');
+        showToast('🧊 床がこおった！ つるつるすべる！ 氷の女王もすべって突進してくる');
+        spawnParticles(new THREE.Vector3(camera.position.x, camera.position.y - player.eye + 0.2, camera.position.z), 0xcfefff, 40, 6);
+      }
+      // こおっているあいだ: 女王はすべりながら、ときどき勢いよく突進する
+      if (skating) {
+        mob.dashTimer -= delta;
+        if (mob.dashTimer <= 0 && flatDist > 3 && mob.onGround) {
+          mob.dashTimer = 2.4;
+          mob.velocity.x = target.x * 12;
+          mob.velocity.z = target.z * 12;
+          spawnParticles(new THREE.Vector3(p.x, p.y + 0.3, p.z), 0xcfefff, 12, 3);
+        }
+        if (Math.random() < delta * 20) {
+          spawnParticles(new THREE.Vector3(p.x + rand(-1, 1), p.y + 0.2, p.z + rand(-1, 1)), 0xcfefff, 1, 1);
+        }
+      }
+      // 氷のつぶて
+      if (mob.specialTimer <= 0 && !outside) {
+        mob.specialTimer = mob.enraged ? 3 : 4.5;
+        if (dist > 5) throwRock(mob, playerCenter, { rockDamage: Math.round(6 * power), rockColor: 0xa8e0ff });
+      }
+      // ストレイを呼ぶ
+      if (mob.summonTimer <= 0 && !outside) {
+        mob.summonTimer = ICE_FREEZE.summonEvery[f];
+        const alive = mobs.filter(m => m.minionOf === mob && m.type === 'stray').length;
+        const count = Math.min(ICE_FREEZE.strays[f], ICE_FREEZE.maxStrays[f] - alive);
+        if (count > 0) summonLairMinions(mob, 'stray', count);
+      }
+      // 第 2 形態から: 氷柱の雨
+      if (mob.form >= 2 && !outside) {
+        mob.icicleTimer = (mob.icicleTimer ?? 5) - delta;
+        if (mob.icicleTimer <= 0) {
+          mob.icicleTimer = mob.form === 3 ? 7 : 10;
+          rainAttack(playerCenter, { count: mob.form === 3 ? 7 : 4, radius: 5, damage: Math.round(6 * power), color: 0x9ad8ff });
+          showToast('❄️ 氷柱がふってくる！ 赤い印からはなれよう');
+        }
+      }
+    }
+
     /* --- Sky King (天空の王: 天空の城の玉座の間のボス) --- */
     // 天空の騎士をどんどん呼ぶ。騎士が KING_SHIELD_KNIGHTS 体以上いるあいだは光の盾でダメージが半分（hitMob）。
     // 剣は「振りかぶってから」当たるので、見てから下がればよけられる。
@@ -9348,6 +9495,7 @@
       spider_queen: { color: 0xff3a6a, names: ['', '怒りの女王', '毒の女帝'], says: ['', '糸を 5 方向にはいてくる！', '天井まで跳んで落ちてくる！ 着地の衝撃波はジャンプでよけよう'] },
       elder_guardian: { color: 0x5af0ff, names: ['', '怒りの長老', '深海の主'], says: ['', 'トゲを出してくる！ トゲが出ているあいだは近づかず、槍を投げよう', 'うず潮で引きこんでくる！ 3 本のビームは、線が黄色くなったら横に動いてよけよう'] },
       mummy: { color: 0xffd700, names: ['', '怒りのファラオ', '黄金の太陽王'], says: ['', '包帯で引きよせてくる！', '砂の竜巻がおいかけてくる！'] },
+      ice_queen: { color: 0x7fe0ff, names: ['', '怒りの氷の女王', 'ふぶきの女帝'], says: ['', '氷柱がふってくる！ 床がこおる時間ものびる', 'ストレイがどんどん来る！ 床がほとんどずっとこおる'] },
       nether_dragon: { color: 0x5ab0ff, names: ['', '怒りのドラゴン', '青い炎の竜王'], says: ['', '空から急降下してくる！', '流星がふってくる！ 赤い印からはなれよう'] },
       sky_king: { color: 0x9ae8ff, names: ['', '怒りの天空王', '光の大王'], says: ['', '騎士をもっと呼ぶ！ 背中に瞬間移動もしてくる', '光の剣の雨がふる！ 赤い印からはなれよう。騎士はいっぺんにたくさん来る'] },
       sky_dragon: { color: 0xd06aff, names: ['', '怒りの天空竜', '星をくらう竜神'], says: ['', '空から急降下してくる！', '流星がふってくる！ 赤い印からはなれよう'] }
@@ -14377,12 +14525,30 @@
       if (keys.left) moveDir.sub(right);
       if (moveDir.lengthSq() > 0) moveDir.normalize();
 
-      const horizontalMovement = moveDir.multiplyScalar(player.speed * speedFactor * delta);
+      // 氷の女王に床をこおらされている（氷の城の中だけ）: つるつるすべる。止まれず、向きも変えにくい
+      if (player.iceTimer > 0) {
+        player.iceTimer -= delta;
+        if (!lairAt(camera.position.x, camera.position.y - player.eye, camera.position.z)) player.iceTimer = 0;
+        else if (player.iceTimer <= 0) showToast('☀️ 床のこおりがとけた');
+      }
+      const sliding = player.iceTimer > 0 && player.onGround && !inWater;
+      let horizontalMovement;
+      if (sliding) {
+        const base = player.speed * speedFactor;
+        player.velocity.x += moveDir.x * base * 2.5 * delta;
+        player.velocity.z += moveDir.z * base * 2.5 * delta;
+        const speedNow = Math.hypot(player.velocity.x, player.velocity.z);
+        const cap = base * 1.8;
+        if (speedNow > cap) { player.velocity.x *= cap / speedNow; player.velocity.z *= cap / speedNow; }
+        horizontalMovement = new THREE.Vector3(0, 0, 0);
+      } else {
+        horizontalMovement = moveDir.multiplyScalar(player.speed * speedFactor * delta);
+      }
 
       // ノックバック（攻撃を受けると吹き飛ばされ、すぐ減速する）
       horizontalMovement.x += player.velocity.x * delta;
       horizontalMovement.z += player.velocity.z * delta;
-      const damping = Math.max(0, 1 - 8 * delta);
+      const damping = Math.max(0, 1 - (sliding ? 0.4 : 8) * delta);
       player.velocity.x *= damping;
       player.velocity.z *= damping;
 
@@ -14710,6 +14876,7 @@
       { id: 'boss_shadow', emoji: '💀', name: 'やみのゴーレムをたおした', desc: '3 体目のボス、やみのゴーレムをたおす', check: () => bossesDefeated[2] },
       { id: 'boss_queen', emoji: '🕷️', name: '女王をたおした', desc: '大グモの女王をたおす', check: () => !!lairsDefeated.spider_queen },
       { id: 'boss_mummy', emoji: '🏺', name: 'ファラオをたおした', desc: 'ファラオのミイラをたおす', check: () => !!lairsDefeated.mummy },
+      { id: 'boss_ice_queen', emoji: '❄️', name: '氷の女王をたおした', desc: '雪原の地下の氷の城で、氷の女王をたおす', check: () => !!lairsDefeated.ice_queen },
       { id: 'boss_dragon', emoji: '🐉', name: 'ドラゴンスレイヤー', desc: '異世界のドラゴンをたおす', check: () => !!lairsDefeated.nether_dragon },
       { id: 'boss_all', emoji: '👑', name: 'ボスマスター', desc: 'ボスをぜんぶたおす', check: () => bossesDefeated.every(Boolean) && Object.keys(LAIRS).every(key => lairsDefeated[key]) },
       { id: 'speed_golem', emoji: '⏱️', name: 'スピードファイター', desc: 'ゴーレムを 2 分以内にたおす', check: () => !!bossRecord('golem') && bossRecord('golem').fight <= 120 },
@@ -14881,6 +15048,7 @@
       shadow_golem: { emoji: '💀', tip: '仲間を呼ぶ。水は効かない。マグマゴーレムをたおすと目を覚ます' },
       spider_queen: { emoji: '🕷️', tip: '速くて壁を登り、糸で足止めしてクモを呼ぶ。たおすと女王のキバ' },
       mummy: { emoji: '🏺', tip: '毒をかけ、ハスクを呼ぶ。たおすとファラオの黄金のマスク' },
+      ice_queen: { emoji: '❄️', tip: '雪原の地下の氷の城にいる。床をこおらせてすべらせ、ストレイを呼ぶ。氷のつぶてと氷柱の雨にも注意。たおすとダイヤの剣（鋭さ 4）とダイヤ' },
       elder_guardian: { emoji: '👁️', tip: '目からビーム（柱のかげにかくれよう）。近くにいると掘るのがおそくなる。海の番人を呼ぶ。三叉の槍の水生特効がよく効く。たおすと海王の三叉槍' },
       nether_dragon: { emoji: '🐉', tip: '空から火の玉 → 地上であばれる、をくり返す。柱の上の回復の結晶をこわしてから挑もう。たおすとドラゴンの剣' },
       sky_king: { emoji: '👑', tip: 'いちばん強いボス。天空の騎士をどんどん呼ぶ。騎士が 2 体以上いるあいだは光の盾でダメージが半分なので、先に騎士をたおそう。光の剣を投げ、背中に瞬間移動し、最後は光の剣の雨。たおすと天空王の剣と天空王のよろい' }
