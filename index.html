@@ -768,6 +768,76 @@
       cursor: default;
     }
 
+    /* ワールドをえらぶ画面（いくつものワールドを並べてセーブできる） */
+    #worlds-screen {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: safe center;
+      justify-content: center;
+      padding: 16px;
+      overflow-y: auto;
+      background: rgba(0, 0, 0, 0.75);
+      color: #fff;
+      z-index: 27;
+    }
+    #worlds-screen[hidden] {
+      display: none;
+    }
+    .worlds-window {
+      width: min(640px, 100%);
+    }
+    .world-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin: 8px 0;
+      padding: 10px 12px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      border-radius: 8px;
+    }
+    .world-row.current {
+      border-color: #55ff55;
+      background: rgba(85, 255, 85, 0.12);
+    }
+    .world-row.empty {
+      opacity: 0.8;
+    }
+    .world-info {
+      flex: 1 1 260px;
+      min-width: 0;
+    }
+    .world-name {
+      font-size: 17px;
+      font-weight: bold;
+      overflow-wrap: anywhere;
+    }
+    .world-detail {
+      margin-top: 2px;
+      font-size: 12px;
+      color: #ccc;
+    }
+    .world-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .world-buttons .btn-play {
+      color: #111;
+      background: #55ff55;
+      border-color: #55ff55;
+    }
+    .world-buttons .btn-danger:hover {
+      background: rgba(255, 80, 80, 0.5);
+    }
+    .worlds-note {
+      margin-top: 10px;
+      font-size: 12px;
+      color: #aaa;
+    }
+
     /* 実績と図鑑（L キー） */
     #codex-screen {
       position: absolute;
@@ -1029,7 +1099,7 @@
     <button class="btn-main">クリックして冒険を始める！</button>
     <div class="save-buttons">
       <button class="btn-sub" id="save-btn">💾 セーブ</button>
-      <button class="btn-sub" id="new-world-btn">🆕 新しいワールド</button>
+      <button class="btn-sub" id="new-world-btn">🌍 ワールドをえらぶ</button>
       <button class="btn-sub" id="codex-btn">📖 実績と図鑑</button>
     </div>
     <div id="save-status">🌍 ワールドを作っています…（少し時間がかかります）</div>
@@ -1118,6 +1188,18 @@
       </div>
     </div>
     <div id="cursor-item" hidden></div>
+  </div>
+
+  <!-- ワールドをえらぶ画面（ゲームを開いたときと、一時停止画面のボタン） -->
+  <div id="worlds-screen" hidden>
+    <div class="inv-window worlds-window">
+      <div class="inv-header">
+        <span>🌍 ワールドをえらぶ</span>
+        <button class="btn-sub" id="worlds-close">✖ 閉じる</button>
+      </div>
+      <div id="worlds-list"></div>
+      <div class="worlds-note" id="worlds-note"></div>
+    </div>
   </div>
 
   <!-- 実績と図鑑（L キー / 一時停止画面のボタン） -->
@@ -2872,7 +2954,26 @@
     });
 
     /* --- World Data (ブロックの情報) --- */
-    const SAVE_KEY = 'minecraft3d-save';
+    // セーブは SAVE_SLOTS こまで並べて持てる（ワールドごとに別の場所に書く）。
+    // 1 つ目は前からと同じ場所（minecraft3d-save）なので、前からのワールドはそのまま「ワールド 1」になる。
+    // どれで遊んでいるかと名前は WORLDS_KEY に書く。ワールドを切りかえるときは、ページを読みこみ直す
+    // （広さ CORE_SIZE などが、はじめに 1 回だけ決まるため）
+    const SAVE_SLOTS = 5;
+    const WORLDS_KEY = 'minecraft3d-worlds';
+    const PICKED_KEY = 'minecraft3d-picked'; // ワールドをえらんで読みこみ直したとき（えらぶ画面をもう一度出さない）
+    const slotKey = n => (n === 1 ? 'minecraft3d-save' : `minecraft3d-save-${n}`);
+    function loadWorldsMeta() {
+      try {
+        const meta = JSON.parse(localStorage.getItem(WORLDS_KEY));
+        if (meta && meta.current >= 1 && meta.current <= SAVE_SLOTS) return { current: meta.current, names: meta.names || {} };
+      } catch (e) {
+        // 読めなければ、はじめてと同じ
+      }
+      return { current: 1, names: {} };
+    }
+    const worldsMeta = loadWorldsMeta();
+    const currentSlot = worldsMeta.current;
+    const SAVE_KEY = slotKey(currentSlot);
     // 版 6 で異世界を足した。版 5 のセーブもそのまま読める（表の世界として引きつぎ、異世界はまだ無いあつかい）
     const SAVE_VERSION = 6;
     const READABLE_SAVES = [5, 6];
@@ -4496,6 +4597,13 @@
         key: 'sky_dragon', type: 'sky_dragon', emoji: '🐲',
         hint: '天空の島のまん中（天空の祭壇のゲートから）',
         loot: [['sky_sword', 1], ['diamond', 20], ['emerald', 24], ['golden_apple', 6]]
+      },
+      // 天空の城の玉座の間にいる、いちばん強いボス。天空の騎士をどんどん呼ぶ（ドラゴンのあとでしか城に行けない）
+      sky_king: {
+        key: 'sky_king', type: 'sky_king', emoji: '👑',
+        hint: '天空の城の天守の 3 階（玉座の間）',
+        loot: [['diamond', 24], ['emerald', 32], ['star_shard', 6], ['golden_apple', 8]],
+        specials: [['king_sword', { sharpness: 5 }], ['king_armor', { protection: 4 }], ['enchanted_book', { life_steal: 2 }]]
       }
     };
     const bossLairs = [];        // { key, dim, x, y, z, half, height, chest }
@@ -6525,6 +6633,34 @@
       return { group, head, legs: [legL, legR], arms: [armL, armR] };
     }
 
+    // 天空の王: 騎士より大きい、金のよろいと紫のマント、王冠と大きな光の剣
+    function buildSkyKing() {
+      const group = new THREE.Group();
+      const armor = new THREE.MeshLambertMaterial({ color: 0xe0c050 });
+      const white = new THREE.MeshLambertMaterial({ color: 0xf0f0f8 });
+      const cape = new THREE.MeshLambertMaterial({ color: 0x6a2ab8 });
+      const head = addBox(group, [0.7, 0.7, 0.7], faceMaterials({ color: 0xf0f0f8 }, textures.knightFace), [0, 2.32, 0]);
+      const crownMat = new THREE.MeshBasicMaterial({ color: 0xffd700 });
+      const crown = addBox(group, [0.78, 0.16, 0.78], crownMat, [0, 2.75, 0]);
+      crown.userData.noTint = true;
+      [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3], [0, 0.34]].forEach(([x, z]) => {
+        const spike = addBox(group, [0.14, 0.22, 0.14], crownMat, [x, 2.93, z]);
+        spike.userData.noTint = true;
+      });
+      addBox(group, [0.8, 1.0, 0.46], armor, [0, 1.5, 0]);
+      addBox(group, [0.95, 0.2, 0.55], white, [0, 1.95, 0]);  // かたのよろい
+      addBox(group, [0.82, 0.14, 0.48], white, [0, 1.05, 0]); // ベルト
+      addBox(group, [0.8, 1.6, 0.08], cape, [0, 1.25, -0.3]);
+      const armL = addBox(group, [0.28, 1.0, 0.28], armor, [-0.55, 1.5, 0]);
+      const armR = addBox(group, [0.28, 1.0, 0.28], armor, [0.55, 1.5, 0]);
+      const blade = addBox(armR, [0.1, 0.14, 1.6], new THREE.MeshBasicMaterial({ color: 0x9ae8ff }), [0, -0.42, 0.75]); // 光の剣
+      blade.userData.noTint = true;
+      addBox(armR, [0.36, 0.1, 0.12], crownMat, [0, -0.42, 0]).userData.noTint = true;
+      const legL = addBox(group, [0.32, 1.0, 0.34], white, [-0.2, 0.5, 0]);
+      const legR = addBox(group, [0.32, 1.0, 0.34], white, [0.2, 0.5, 0]);
+      return { group, head, legs: [legL, legR], arms: [armL, armR] };
+    }
+
     function buildEnderman() {
       const group = new THREE.Group();
       const mat = new THREE.MeshLambertMaterial({ color: 0x141414 });
@@ -6673,6 +6809,7 @@
       mummy: { name: 'ファラオのミイラ', ai: 'lairboss', health: 520, speed: 1.9, radius: 0.55, height: 2.9, sight: 24, damage: 9, boss: true, noBurn: true, build: buildMummy },
       nether_dragon: { name: '異世界のドラゴン', ai: 'lairboss', dragon: true, health: 1500, speed: 5.0, radius: 1.3, height: 2.6, sight: 48, damage: 14, fireImmune: true, boss: true, noBurn: true, flying: true, build: buildNetherDragon },
       // 最後のドラゴン（天空の島）。動きは異世界のドラゴンと同じで、ずっと強い（bossPower で攻撃が強くなる）
+      sky_king: { name: '天空の王', ai: 'lairboss', bossPower: 1.3, health: 3600, speed: 3.0, radius: 0.6, height: 2.8, sight: 40, damage: 14, boss: true, noBurn: true, ignoresTorch: true, build: buildSkyKing },
       sky_dragon: { name: '天空のドラゴン', ai: 'lairboss', dragon: true, bossPower: 1.3, health: 2600, speed: 5.6, radius: 1.9, height: 3.9, sight: 64, damage: 18, fireImmune: true, boss: true, noBurn: true, flying: true, build: buildSkyDragon },
       // 天空の島の敵。なぐるまでは おそってこない（neutral）。なぐられるとワープすることがある（teleports）
       sky_knight: { name: '天空の騎士', ai: 'melee', ignoresTorch: true, health: 48, speed: 2.7, radius: 0.35, height: 2.1, sight: 20, damage: 6, noBurn: true, drop: 'emerald', dropCount: [1, 2], build: buildSkyKnight },
@@ -7634,6 +7771,15 @@
         showToast('💥 弱点に命中！ ダメージ3倍');
       }
       if (mob.wetTimer > 0) damage = Math.round(damage * 1.5); // ぬれている敵は弱っている
+      // 天空の王: 騎士がたくさんいるあいだは光の盾でダメージ半分
+      if (kingShielded(mob)) {
+        damage = Math.max(1, Math.round(damage * 0.5));
+        spawnParticles(point, 0x9ae8ff, 8, 3);
+        if (performance.now() - (hitMob.kingNotice || 0) > 5000) {
+          hitMob.kingNotice = performance.now();
+          showToast(`🛡️ 騎士が ${KING_SHIELD_KNIGHTS} 体以上いるあいだ、天空の王は光の盾で守られている（ダメージ半分）。先に騎士をたおそう！`);
+        }
+      }
       // 長老の番人のトゲ: 出ているときに近くからなぐると、こちらも痛い
       if (mob.spikesOut > 0 && mob.group.position.distanceTo(camera.position) < mob.radius + 4.5) {
         damagePlayer(3, new THREE.Vector3(camera.position.x - mob.group.position.x, 0, camera.position.z - mob.group.position.z).normalize());
@@ -8438,7 +8584,7 @@
     // 体力バーに出す名前（ボスの種類・怒り・水でしびれている状態）
     function bossLabel(mob) {
       const emoji = mob.lair ? LAIRS[mob.lair.key].emoji : bossTierOf(mob).emoji;
-      const state = mob.wetTimer > 0 ? ' 💧よわっている' : mob.enraged && !(mob.form > 1) ? '（怒り）' : '';
+      const state = mob.wetTimer > 0 ? ' 💧よわっている' : kingShielded(mob) ? ' 🛡️光の盾' : mob.enraged && !(mob.form > 1) ? '（怒り）' : '';
       const crystals = mob.lair && mob.lair.crystals ? `　💎 回復の結晶 ×${aliveCrystals(mob.lair).length}` : '';
       const form = mob.form === 3 ? '【最終形態】' : mob.form === 2 ? '【第2形態】' : '';
       const name = formName(mob) || mob.def.name;
@@ -8489,10 +8635,11 @@
       const lair = lairAt(camera.position.x, camera.position.y - player.eye, camera.position.z);
       if (!lair) return;
       const conf = LAIRS[lair.key];
-      const awaken = lairsDefeated[lair.key] && lair.key !== 'sky_dragon' && awakenWaiting(conf.type);
+      const awaken = lairsDefeated[lair.key] && !!REMATCH_REWARDS[conf.type] && awakenWaiting(conf.type);
       if (lairsDefeated[lair.key] && !awaken) return;
       const spawnY = MOB_DEFS[conf.type].dragon ? lair.y + 6 : lair.y;
-      boss = createMob(conf.type, lair.x, spawnY, lair.z);
+      const at = lair.spawn || { x: lair.x, y: spawnY, z: lair.z };
+      boss = createMob(conf.type, at.x, at.y, at.z);
       boss.maxHealth = boss.health;
       boss.lair = lair;
       boss.enraged = false;
@@ -8583,6 +8730,8 @@
         }
       } else if (mob.type === 'elder_guardian') {
         updateElderGuardian(mob, delta, { dist, flatDist, toPlayer, target, outside, power, melee, playerCenter });
+      } else if (mob.type === 'sky_king') {
+        updateSkyKing(mob, delta, { dist, flatDist, target, outside, power, melee, playerCenter });
       } else {
         // ミイラ: おそいが強い。当たると毒。砂の衝撃波と、ハスクを呼ぶ
         const reach = mob.radius + 1.6;
@@ -8992,6 +9141,155 @@
       }
     }
 
+    /* --- Sky King (天空の王: 天空の城の玉座の間のボス) --- */
+    // 天空の騎士をどんどん呼ぶ。騎士が KING_SHIELD_KNIGHTS 体以上いるあいだは光の盾でダメージが半分（hitMob）。
+    // 剣は「振りかぶってから」当たるので、見てから下がればよけられる。
+    // 第 2 形態: 騎士が増える・光の剣を 3 本投げる・背中に瞬間移動。最終形態: 光の剣の雨（rainAttack）
+    const KING_SHIELD_KNIGHTS = 2;
+    const KING_SUMMON = { every: [11, 8, 6], count: [2, 3, 4], max: [3, 5, 6] }; // 形態ごと
+    const kingKnights = mob => mobs.filter(m => m.minionOf === mob && m.type === 'sky_knight').length;
+    const kingShielded = mob => mob.type === 'sky_king' && !mob.awakened && kingKnights(mob) >= KING_SHIELD_KNIGHTS;
+    const kingShieldMat = new THREE.MeshBasicMaterial({ color: 0x9ae8ff, transparent: true, opacity: 0.22, depthWrite: false });
+
+    // 騎士を、玉座の間の中のあいている所に呼ぶ（部屋の外の空中に出ないように）
+    function summonKnights(mob, count, max) {
+      const lair = mob.lair;
+      const def = MOB_DEFS.sky_knight;
+      const want = Math.min(count, max - kingKnights(mob));
+      let spawned = 0;
+      for (let attempt = 0; attempt < 40 && spawned < want; attempt++) {
+        const x = lair.x + (Math.random() * 2 - 1) * (lair.half - 0.8);
+        const z = lair.z + (Math.random() * 2 - 1) * (lair.half - 0.8);
+        const y = lair.y - 0.4;
+        if (Math.hypot(x - camera.position.x, z - camera.position.z) < 2) continue; // 目の前には出さない
+        if (collidesBox(x, y, z, def.radius, def.height)) continue;
+        const knight = createMob('sky_knight', x, y, z);
+        knight.minionOf = mob;
+        knight.aggro = true;
+        spawnParticles(new THREE.Vector3(x, y + 1, z), 0x9ae8ff, 18, 3);
+        spawned++;
+      }
+      if (spawned > 0) {
+        playSound('roar');
+        showToast(`👑 天空の王が騎士を ${spawned} 体呼んだ！${kingKnights(mob) >= KING_SHIELD_KNIGHTS ? '（騎士がいるあいだ、王は光の盾で守られる）' : ''}`);
+      }
+    }
+
+    // プレイヤーの背中にあらわれる（玉座の間の中だけ）
+    function kingBlink(mob) {
+      const dir = new THREE.Vector3();
+      camera.getWorldDirection(dir);
+      dir.y = 0;
+      dir.normalize();
+      const feetY = camera.position.y - player.eye;
+      const x = camera.position.x - dir.x * 2.4;
+      const z = camera.position.z - dir.z * 2.4;
+      if (lairAt(x, feetY, z) !== mob.lair || collidesBox(x, feetY, z, mob.radius, mob.height)) return false;
+      spawnParticles(mob.group.position.clone().add(new THREE.Vector3(0, 1.4, 0)), 0x9ae8ff, 30, 5);
+      mob.group.position.set(x, feetY, z);
+      mob.velocity.set(0, 0, 0);
+      spawnParticles(new THREE.Vector3(x, feetY + 1.4, z), 0x9ae8ff, 30, 5);
+      playSound('ore');
+      showToast('👑 天空の王が背中に回りこんだ！ すぐに下がろう');
+      return true;
+    }
+
+    function updateSkyKing(mob, delta, { dist, flatDist, target, outside, power, melee, playerCenter }) {
+      const form = mob.form || 1;
+      const sword = mob.arms[1];
+      if (!mob.kingReady) {
+        mob.kingReady = true;
+        mob.summonTimer = 2;     // すぐに最初の騎士を呼ぶ
+        mob.specialTimer = 5;
+        mob.slash = 0;
+        mob.shieldMesh = new THREE.Mesh(new THREE.SphereGeometry(1.7, 16, 12), kingShieldMat);
+        mob.shieldMesh.position.y = 1.4;
+        mob.shieldMesh.userData.noTint = true;
+        mob.group.add(mob.shieldMesh);
+      }
+      // 光の盾（騎士がいるあいだ）
+      const shielded = kingShielded(mob);
+      if (shielded !== mob.shieldMesh.visible) updateBossBar(mob); // 体力バーの「🛡️光の盾」を書きかえる
+      mob.shieldMesh.visible = shielded;
+      if (shielded) mob.shieldMesh.rotation.y += delta;
+
+      // 剣を振りかぶっている（このあいだに下がればよけられる）
+      if (mob.slash > 0) {
+        mob.slash -= delta;
+        sword.rotation.x = -2.3 * (1 - Math.max(0, mob.slash) / mob.slashTime);
+        if (mob.slash <= 0) {
+          sword.rotation.x = 0.8;
+          playSound('slam');
+          if (dist < mob.radius + 2.6) {
+            damagePlayer(melee(), target.clone());
+            player.velocity.x += target.x * 9;
+            player.velocity.z += target.z * 9;
+            player.velocity.y = Math.max(player.velocity.y, 4);
+          }
+        }
+        return;
+      }
+      if (sword.rotation.x > 0) sword.rotation.x = Math.max(0, sword.rotation.x - delta * 3);
+
+      const reach = mob.radius + 1.8;
+      if (flatDist > reach || outside) {
+        mob.moveX = target.x * mob.speed;
+        mob.moveZ = target.z * mob.speed;
+        walkAnimation(mob, 1.4);
+      }
+      if (outside) return;
+      const swing = time => { mob.slash = time; mob.slashTime = time; };
+      if (dist < reach + 0.5 && mob.attackTimer <= 0) {
+        mob.attackTimer = form === 3 ? 1.2 : 1.5;
+        swing(form === 3 ? 0.4 : 0.55);
+        return;
+      }
+
+      // 騎士を呼ぶ
+      if (mob.summonTimer <= 0) {
+        mob.summonTimer = KING_SUMMON.every[form - 1] * (mob.awakened ? 0.8 : 1);
+        summonKnights(mob, KING_SUMMON.count[form - 1], KING_SUMMON.max[form - 1]);
+      }
+
+      // 光の剣を投げる / 近いときは地面をたたいて衝撃波（ジャンプでよける）
+      if (mob.specialTimer <= 0) {
+        mob.specialTimer = [4.5, 3.8, 3.2][form - 1];
+        if (dist > 5) {
+          const throwAt = aim => throwRock(mob, aim, { rockColor: 0x9ae8ff, rockDamage: Math.round(9 * power) });
+          if (form >= 2) {
+            const side = new THREE.Vector3(-target.z, 0, target.x);
+            [-2, 0, 2].forEach(offset => throwAt(playerCenter.clone().addScaledVector(side, offset)));
+          } else {
+            throwAt(playerCenter);
+          }
+          playSound('bow');
+        } else {
+          startShockwave(mob, Math.round(9 * power));
+        }
+      }
+
+      // 第 2 形態から: 背中に瞬間移動して、すぐに斬る
+      if (form >= 2) {
+        mob.blinkTimer = (mob.blinkTimer ?? 6) - delta;
+        if (mob.blinkTimer <= 0) {
+          mob.blinkTimer = form === 3 ? 7 : 9;
+          if (kingBlink(mob)) {
+            swing(0.7);
+            return;
+          }
+        }
+      }
+      // 最終形態: 光の剣の雨
+      if (form === 3) {
+        mob.rainTimer = (mob.rainTimer ?? 2) - delta;
+        if (mob.rainTimer <= 0) {
+          mob.rainTimer = 8;
+          rainAttack(playerCenter, { count: 12, radius: 4, damage: Math.round(8 * power), color: 0x9ae8ff, delay: 1.4 });
+          playSound('roar');
+        }
+      }
+    }
+
     // ドラゴンの火の息。まっすぐ飛んで、当たると大ダメージ
     function breatheFire(mob, target, damage) {
       const p = mob.group.position;
@@ -9037,6 +9335,7 @@
       elder_guardian: { color: 0x5af0ff, names: ['', '怒りの長老', '深海の主'], says: ['', 'トゲを出してくる！ トゲが出ているあいだは近づかず、槍を投げよう', 'うず潮で引きこんでくる！ 3 本のビームは、線が黄色くなったら横に動いてよけよう'] },
       mummy: { color: 0xffd700, names: ['', '怒りのファラオ', '黄金の太陽王'], says: ['', '包帯で引きよせてくる！', '砂の竜巻がおいかけてくる！'] },
       nether_dragon: { color: 0x5ab0ff, names: ['', '怒りのドラゴン', '青い炎の竜王'], says: ['', '空から急降下してくる！', '流星がふってくる！ 赤い印からはなれよう'] },
+      sky_king: { color: 0x9ae8ff, names: ['', '怒りの天空王', '光の大王'], says: ['', '騎士をもっと呼ぶ！ 背中に瞬間移動もしてくる', '光の剣の雨がふる！ 赤い印からはなれよう。騎士はいっぺんにたくさん来る'] },
       sky_dragon: { color: 0xd06aff, names: ['', '怒りの天空竜', '星をくらう竜神'], says: ['', '空から急降下してくる！', '流星がふってくる！ 赤い印からはなれよう'] }
     };
     const formName = mob => (mob.form > 1 && BOSS_FORMS[mob.type] ? BOSS_FORMS[mob.type].names[mob.form - 1] : '');
@@ -9528,6 +9827,7 @@
       playSound('chest');
       showToast(`🏆 ${mob.def.name}を倒した！（⏱️ ${formatDuration(fight)}）すみかの宝箱を開けよう`);
       if (lair.key === 'sky_dragon') onSkyDragonDefeated();
+      if (lair.key === 'sky_king') setTimeout(() => pushAchievementToast('👑 天空の王をたおした！ 玉座のとなりの宝箱を開けよう'), 1500);
       saveGame();
     }
 
@@ -10387,7 +10687,10 @@
       abyss_trident: { name: '深淵の三叉槍', kind: 'sword', damage: 30, aquatic: true, trident: true, color: '#1a4aa8', emoji: '🔱', stack: 1, durability: 3000, legend: true },
       queen_bow: { name: '女王の弓', kind: 'bow', color: '#c8ff6a', emoji: '🏹', stack: 1, durability: 1500, legend: true },
       pharaoh_crown: { name: 'ファラオの王冠', kind: 'armor', protection: 0.78, color: '#ffd23a', emoji: '👑', stack: 1, durability: 1600, legend: true },
-      dragon_blade: { name: '竜王の剣', kind: 'sword', damage: 64, color: '#ff3a8a', emoji: '⚔️', stack: 1, durability: 3000, legend: true }
+      dragon_blade: { name: '竜王の剣', kind: 'sword', damage: 64, color: '#ff3a8a', emoji: '⚔️', stack: 1, durability: 3000, legend: true },
+      // 天空の王だけが落とす
+      king_sword: { name: '天空王の剣', kind: 'sword', damage: 72, color: '#9ae8ff', emoji: '🗡️', stack: 1, durability: 3500, legend: true },
+      king_armor: { name: '天空王のよろい', kind: 'armor', protection: 0.82, color: '#e0c050', emoji: '🥋', stack: 1, durability: 2000, legend: true }
     };
     // 色つきブロックと染料
     const COLOR_LIST = [
@@ -13161,6 +13464,12 @@
         { id: 'enchanted_book', count: 1, ench: { sharpness: 5, looting: 3 } }, { id: 'sky_bricks', count: 32 }
       ]);
 
+      // 玉座の間は、天空の王のすみか（3 階の部屋の中に入ると目を覚ます）。宝箱は玉座の右どなり
+      const [kx, kz] = at(2, -K + 1);
+      const [sx, sz] = at(0, -K + 3);
+      const kingLair = registerLair('sky_king', SKY, cx, fy + 11, cz, K - 1, 3, { x: kx, y: fy + 11, z: kz });
+      kingLair.spawn = { x: sx, y: fy + 11 - 0.5, z: sz };
+
       skyCastle = { x: cx, y: fy, z: cz, fwd };
       const wallR = W + 2;
       undergroundSites.push({
@@ -14413,6 +14722,7 @@
       { id: 'sky_eye', emoji: '🧿', name: '天空の目', desc: '天空の目を作る', check: () => seenItems.has('sky_eye') },
       { id: 'sky', emoji: '🌌', name: '天空の島へ', desc: '天空のゲートをくぐる', check: () => (stats.skyTrips || 0) >= 1 },
       { id: 'boss_sky', emoji: '🐲', name: 'ゲームクリア！', desc: '最後のドラゴン（天空のドラゴン）をたおす', check: () => !!lairsDefeated.sky_dragon },
+      { id: 'boss_king', emoji: '👑', name: '天空の王をこえて', desc: '天空の城の玉座の間で、天空の王をたおす', check: () => !!lairsDefeated.sky_king },
       { id: 'dragon_egg', emoji: '🥚', name: 'ドラゴンのたまご', desc: 'ドラゴンのたまごを手に入れる', check: () => seenItems.has('dragon_egg') },
       { id: 'rematch', emoji: '⚡', name: '覚醒をこえて', desc: '覚醒したボスを 1 体たおす', check: () => Object.keys(rematch.defeated).length >= 1 },
       { id: 'legend', emoji: '🗡️', name: '伝説の武器', desc: '覚醒したボスから伝説の武器か防具を手に入れる', check: () => Object.keys(ITEMS).some(id => ITEMS[id].legend && seenItems.has(id)) },
@@ -14556,7 +14866,8 @@
       spider_queen: { emoji: '🕷️', tip: '速くて壁を登り、糸で足止めしてクモを呼ぶ。たおすと女王のキバ' },
       mummy: { emoji: '🏺', tip: '毒をかけ、ハスクを呼ぶ。たおすとファラオの黄金のマスク' },
       elder_guardian: { emoji: '👁️', tip: '目からビーム（柱のかげにかくれよう）。近くにいると掘るのがおそくなる。海の番人を呼ぶ。三叉の槍の水生特効がよく効く。たおすと海王の三叉槍' },
-      nether_dragon: { emoji: '🐉', tip: '空から火の玉 → 地上であばれる、をくり返す。柱の上の回復の結晶をこわしてから挑もう。たおすとドラゴンの剣' }
+      nether_dragon: { emoji: '🐉', tip: '空から火の玉 → 地上であばれる、をくり返す。柱の上の回復の結晶をこわしてから挑もう。たおすとドラゴンの剣' },
+      sky_king: { emoji: '👑', tip: 'いちばん強いボス。天空の騎士をどんどん呼ぶ。騎士が 2 体以上いるあいだは光の盾でダメージが半分なので、先に騎士をたおそう。光の剣を投げ、背中に瞬間移動し、最後は光の剣の雨。たおすと天空王の剣と天空王のよろい' }
     };
     const codexMobTypes = () => MOB_GROUPS.flatMap(([, types]) => types);
     const mobEmoji = type => (MOB_INFO[type] && MOB_INFO[type].emoji) || MOB_DEFS[type].emoji || '👾';
@@ -14867,7 +15178,11 @@
         localStorage.setItem(SAVE_KEY, JSON.stringify(data));
         if (showMessage) showToast('💾 セーブしました');
       } catch (e) {
-        if (showMessage) showToast('⚠️ セーブできませんでした');
+        // 保存場所がいっぱいのことが多い。自動セーブでも 1 分に 1 回は知らせる
+        if (showMessage || performance.now() - (saveGame.failNotice || -1e9) > 60000) {
+          saveGame.failNotice = performance.now();
+          showToast('⚠️ セーブできませんでした。保存場所がいっぱいかも（一時停止 →「ワールドをえらぶ」で、使わないワールドを消してね）');
+        }
       }
     }
 
@@ -14938,15 +15253,185 @@
     });
     document.getElementById('new-world-btn').addEventListener('click', (e) => {
       e.stopPropagation();
-      if (!confirm('今のワールドを消して、新しいワールドを作りますか？')) return;
-      saveDisabled = true;
-      try {
-        localStorage.removeItem(SAVE_KEY);
-      } catch (err) {
-        // 保存領域が使えない環境では何もしない
-      }
-      location.reload();
+      openWorlds();
     });
+
+    /* --- Worlds (ワールドをえらぶ画面) --- */
+    const worldsScreen = document.getElementById('worlds-screen');
+    const worldsList = document.getElementById('worlds-list');
+    const worldsNote = document.getElementById('worlds-note');
+    let worldsOpen = false;
+    const worldName = n => worldsMeta.names[n] || `ワールド ${n}`;
+    const escapeHtml = text => String(text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    function storeWorldsMeta() {
+      try {
+        localStorage.setItem(WORLDS_KEY, JSON.stringify(worldsMeta));
+      } catch (e) {
+        // 保存場所が使えないときは、名前だけ覚えられない
+      }
+    }
+
+    // セーブの中身から、えらぶ画面に出す説明を作る（読めなければ null）
+    function slotSummary(n) {
+      let raw = null;
+      try {
+        raw = localStorage.getItem(slotKey(n));
+      } catch (e) {
+        return null;
+      }
+      if (!raw) return null;
+      try {
+        const data = JSON.parse(raw);
+        if (!data || !READABLE_SAVES.includes(data.version)) return { broken: true, bytes: raw.length };
+        const st = data.stats || {};
+        return {
+          bytes: raw.length,
+          day: data.dayCount || 1,
+          play: st.playSeconds || 0,
+          savedAt: data.savedAt,
+          size: (data.worldSize || 160) + 1,
+          cleared: !!(data.lairsDefeated && data.lairsDefeated.sky_dragon),
+          king: !!(data.lairsDefeated && data.lairsDefeated.sky_king),
+          where: data.dimension === NETHER ? '🔥 異世界' : data.dimension === SKY ? '🌌 天空の島' : '🌍 表の世界'
+        };
+      } catch (e) {
+        return { broken: true, bytes: raw.length };
+      }
+    }
+
+    function renderWorlds() {
+      let used = 0;
+      const rows = [];
+      for (let n = 1; n <= SAVE_SLOTS; n++) {
+        const info = slotSummary(n);
+        if (info) used += info.bytes;
+        const current = n === currentSlot;
+        const name = escapeHtml(worldName(n));
+        let detail;
+        let buttons;
+        if (info && info.broken) {
+          detail = '⚠️ 読めないセーブ（古い版かもしれない）';
+          buttons = `<button class="btn-sub btn-danger" data-act="delete" data-slot="${n}">🗑️ 消す</button>`;
+        } else if (info || current) {
+          detail = info
+            ? `📅 ${info.day} 日目　⏱️ ${formatDuration(info.play)}　${info.where}　🗺️ ${info.size}×${info.size}${info.cleared ? '　🐲クリア' : ''}${info.king ? '　👑' : ''}<br>💾 ${new Date(info.savedAt).toLocaleString('ja-JP')}`
+            : 'まだセーブしていない、新しいワールド';
+          buttons = `${current
+            ? '<button class="btn-sub btn-play" data-act="continue">▶ このワールドであそぶ</button>'
+            : `<button class="btn-sub btn-play" data-act="play" data-slot="${n}">▶ あそぶ</button>`}
+            <button class="btn-sub" data-act="rename" data-slot="${n}">✏️ 名前</button>
+            <button class="btn-sub btn-danger" data-act="delete" data-slot="${n}">🗑️ 消す</button>`;
+        } else {
+          detail = '（からっぽ）';
+          buttons = `<button class="btn-sub" data-act="create" data-slot="${n}">🆕 新しいワールドを作る</button>`;
+        }
+        rows.push(`<div class="world-row${current ? ' current' : ''}${info || current ? '' : ' empty'}">
+          <div class="world-info"><div class="world-name">${n}. ${info || current ? name : '空きスロット'}${current ? '　<span style="color:#55ff55;font-size:13px">← いまのワールド</span>' : ''}</div>
+          <div class="world-detail">${detail}</div></div>
+          <div class="world-buttons">${buttons}</div></div>`);
+      }
+      worldsList.innerHTML = rows.join('');
+      // localStorage は 1 つのページで、だいたい 5MB まで（文字数はおよそのめやす）
+      worldsNote.innerHTML = `ワールドは ${SAVE_SLOTS} こまで持てます。ワールドを切りかえると、今のワールドはセーブしてから読みこみ直します。<br>保存場所の使用量: 約 ${(used * 2 / 1024 / 1024).toFixed(1)} MB（ブラウザの上限はおよそ 5MB。いっぱいになったら、使わないワールドを消してね）`;
+    }
+
+    function openWorlds() {
+      worldsOpen = true;
+      worldsScreen.hidden = false;
+      instructions.style.display = 'none';
+      mapOverlay.hidden = true;
+      if (controls.isLocked) controls.unlock();
+      renderWorlds();
+    }
+
+    function closeWorlds() {
+      if (!worldsOpen) return;
+      worldsOpen = false;
+      worldsScreen.hidden = true;
+      if (player.health > 0) instructions.style.display = 'flex';
+    }
+
+    // 別のワールドに切りかえる（今のワールドをセーブしてから、読みこみ直す）
+    function switchWorld(n) {
+      saveGame();
+      worldsMeta.current = n;
+      storeWorldsMeta();
+      saveDisabled = true; // 読みこみ直すときに、今のワールドを新しいスロットに書かないように
+      try {
+        sessionStorage.setItem(PICKED_KEY, '1');
+      } catch (e) {
+        // 使えなくても、もう一度えらぶ画面が出るだけ
+      }
+      saveStatus.textContent = '🌍 ワールドを読みこんでいます…';
+      location.reload();
+    }
+
+    worldsList.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      const n = Number(btn.dataset.slot);
+      const act = btn.dataset.act;
+      if (act === 'continue') {
+        closeWorlds();
+      } else if (act === 'play') {
+        switchWorld(n);
+      } else if (act === 'create') {
+        const name = prompt('新しいワールドの名前は？', `ワールド ${n}`);
+        if (name === null) return;
+        worldsMeta.names[n] = name.trim().slice(0, 24) || `ワールド ${n}`;
+        switchWorld(n);
+      } else if (act === 'rename') {
+        const name = prompt('ワールドの名前を変える', worldName(n));
+        if (name === null) return;
+        worldsMeta.names[n] = name.trim().slice(0, 24) || `ワールド ${n}`;
+        storeWorldsMeta();
+        renderWorlds();
+        showWorldStatus();
+      } else if (act === 'delete') {
+        const current = n === currentSlot;
+        const message = current
+          ? `いま遊んでいる「${worldName(n)}」を消しますか？\n消すと元にもどせません。同じ場所に新しいワールドができます。`
+          : `「${worldName(n)}」を消しますか？\n消すと元にもどせません。`;
+        if (!confirm(message)) return;
+        try {
+          localStorage.removeItem(slotKey(n));
+        } catch (err) {
+          // 保存場所が使えないときは何もしない
+        }
+        delete worldsMeta.names[n];
+        storeWorldsMeta();
+        if (current) {
+          saveDisabled = true;
+          try {
+            sessionStorage.setItem(PICKED_KEY, '1');
+          } catch (err) {
+            // 使えなくても大丈夫
+          }
+          location.reload();
+          return;
+        }
+        renderWorlds();
+      }
+    });
+    document.getElementById('worlds-close').addEventListener('click', () => closeWorlds());
+    worldsScreen.addEventListener('click', (e) => e.stopPropagation()); // 後ろの画面のクリックで始まらないように
+
+    // 一時停止画面に、いまのワールドの名前を出す
+    function showWorldStatus() {
+      const base = saveStatus.textContent.replace(/^🌍 .*?｜ /, '');
+      saveStatus.textContent = `🌍 ${worldName(currentSlot)}（${currentSlot}/${SAVE_SLOTS}）｜ ${base || '新しいワールド'}`;
+    }
+    showWorldStatus();
+    // ゲームを開いたときは、まずワールドをえらぶ画面を出す（えらんで読みこみ直したときは出さない）
+    let justPicked = false;
+    try {
+      justPicked = sessionStorage.getItem(PICKED_KEY) === '1';
+      sessionStorage.removeItem(PICKED_KEY);
+    } catch (e) {
+      // 使えなければ毎回出す
+    }
+    if (!justPicked) openWorlds();
 
     controls.addEventListener('unlock', () => {
       saveGame();
