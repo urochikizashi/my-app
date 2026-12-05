@@ -2449,6 +2449,67 @@
         ctx.fillRect(0, 14, 2, 2);
       });
     });
+    // 回路(スイッチ・回路ブロック・ライト・ピストン)の絵
+    const rsStone = ctx => speckle(ctx, '#7a7a7a', ['#6a6a6a', '#8a8a8a'], 40);
+    textures.switchOff = createPixelTexture(ctx => {
+      rsStone(ctx);
+      ctx.fillStyle = '#4a4a4a'; ctx.fillRect(5, 11, 6, 3);        // 土台
+      ctx.fillStyle = '#8a5a2a'; for (let i = 0; i < 6; i++) ctx.fillRect(4 + i * 0.7 | 0, 10 - i, 2, 2); // 左にたおれたレバー
+      ctx.fillStyle = '#d8d8d8'; ctx.fillRect(2, 3, 3, 3);
+    });
+    textures.switchOn = createPixelTexture(ctx => {
+      rsStone(ctx);
+      ctx.fillStyle = '#4a4a4a'; ctx.fillRect(5, 11, 6, 3);
+      ctx.fillStyle = '#8a5a2a'; for (let i = 0; i < 6; i++) ctx.fillRect(10 - i * 0.7 | 0, 10 - i, 2, 2); // 右にたおれたレバー
+      ctx.fillStyle = '#ff3a2a'; ctx.fillRect(10, 2, 4, 4);
+    });
+    textures.wireOff = createPixelTexture(ctx => {
+      speckle(ctx, '#5a4a4a', ['#4a3a3a', '#6a5a5a'], 30);
+      ctx.fillStyle = '#7a2a2a';
+      ctx.fillRect(0, 7, 16, 2); ctx.fillRect(7, 0, 2, 16);
+    });
+    textures.wireOn = createPixelTexture(ctx => {
+      speckle(ctx, '#c83020', ['#d84030', '#b82818'], 30);
+      ctx.fillStyle = '#ff9a6a';
+      ctx.fillRect(0, 7, 16, 2); ctx.fillRect(7, 0, 2, 16);
+    });
+    textures.rlampOff = createPixelTexture(ctx => {
+      ctx.fillStyle = '#4a4238'; ctx.fillRect(0, 0, 16, 16);
+      ctx.fillStyle = '#6a5a48'; ctx.fillRect(2, 2, 12, 12);
+      ctx.fillStyle = '#3a3228'; ctx.fillRect(7, 2, 2, 12); ctx.fillRect(2, 7, 12, 2);
+    });
+    textures.rlampOn = createPixelTexture(ctx => {
+      ctx.fillStyle = '#c8902a'; ctx.fillRect(0, 0, 16, 16);
+      ctx.fillStyle = '#ffe890'; ctx.fillRect(2, 2, 12, 12);
+      ctx.fillStyle = '#ffd050'; ctx.fillRect(7, 2, 2, 12); ctx.fillRect(2, 7, 12, 2);
+    });
+    // ピストンの上の面は、おす向きの矢じるし(0:+x 1:-x 2:+z 3:-z)
+    const ARROW_ROT = [Math.PI / 2, -Math.PI / 2, Math.PI, 0];
+    for (let d = 0; d < 4; d++) {
+      textures[`pistonTop${d}`] = createPixelTexture(ctx => {
+        speckle(ctx, '#b8894f', ['#a87a44'], 20);
+        ctx.save();
+        ctx.translate(8, 8);
+        ctx.rotate(ARROW_ROT[d]);
+        ctx.fillStyle = '#2a2a2a';
+        ctx.fillRect(-1, -2, 2, 8);                 // 軸
+        ctx.beginPath(); ctx.moveTo(-5, -2); ctx.lineTo(5, -2); ctx.lineTo(0, -8); ctx.fill(); // さき
+        ctx.restore();
+      });
+    }
+    textures.pistonSide = createPixelTexture(ctx => {
+      speckle(ctx, '#8a8a8a', ['#7a7a7a'], 30);
+      ctx.fillStyle = '#b8894f'; ctx.fillRect(0, 0, 16, 4);
+    });
+    textures.pistonSideExt = createPixelTexture(ctx => {
+      speckle(ctx, '#6a6a6a', ['#5a5a5a'], 30);
+      ctx.fillStyle = '#b8894f'; ctx.fillRect(0, 0, 16, 4);
+      ctx.fillStyle = '#2a2a2a'; ctx.fillRect(0, 4, 16, 1);
+    });
+    textures.pistonHead = createPixelTexture(ctx => {
+      speckle(ctx, '#b8894f', ['#a87a44'], 20);
+      ctx.fillStyle = '#6a6a6a'; ctx.fillRect(3, 3, 10, 10);
+    });
     textures.furnaceFront = createPixelTexture(ctx => {
       speckle(ctx, '#7a7a7a', ['#6a6a6a', '#8a8a8a'], 50);
       ctx.fillStyle = '#444';
@@ -2674,7 +2735,9 @@
       'prismarine', 'prismarineBricks', 'darkPrismarine', 'seaLantern',
       'dripstone', 'amethyst', 'amethystBlock',
       'abyssStone', 'glowShroom', 'abyssRift', 'mushStem', 'trapFloor', 'arrowTrap',
-      ...BED_COLORS.flatMap(c => [`bedTop_${c.key}`, `bedSide_${c.key}`])
+      ...BED_COLORS.flatMap(c => [`bedTop_${c.key}`, `bedSide_${c.key}`]),
+      'switchOff', 'switchOn', 'wireOff', 'wireOn', 'rlampOff', 'rlampOn',
+      'pistonTop0', 'pistonTop1', 'pistonTop2', 'pistonTop3', 'pistonSide', 'pistonSideExt', 'pistonHead'
     ];
     const ATLAS_COLS = 8;
     const ATLAS_ROWS = Math.ceil(ATLAS_TILES.length / ATLAS_COLS);
@@ -2818,6 +2881,18 @@
     BED_COLORS.forEach((c, i) => {
       BLOCKS[100 + i] = { name: `${c.name}のベッド`, tiles: [tile(`bedTop_${c.key}`), tile('planks'), tile(`bedSide_${c.key}`)], tier: 0, drop: `${c.key}_bed`, bed: true, map: c.color };
     });
+    // 回路(2026-12-05)。スイッチ・回路ブロック(電線)・ライト・ピストン。105〜119 番
+    BLOCKS[105] = { name: 'スイッチ（OFF）', tiles: same('switchOff'), tier: 0, drop: 'switch', circuitSwitch: true, map: '#8a8a8a' };
+    BLOCKS[106] = { name: 'スイッチ（ON）', tiles: same('switchOn'), tier: 0, drop: 'switch', circuitSwitch: true, map: '#ff5a3a' };
+    BLOCKS[107] = { name: '回路ブロック', tiles: same('wireOff'), tier: 0, drop: 'circuit_wire', map: '#5a4a4a' };
+    BLOCKS[108] = { name: '回路ブロック（通電）', tiles: same('wireOn'), tier: 0, drop: 'circuit_wire', light: true, map: '#e83a2a' };
+    BLOCKS[109] = { name: '回路ライト', tiles: same('rlampOff'), tier: 0, drop: 'circuit_lamp', map: '#6a5a48' };
+    BLOCKS[110] = { name: '回路ライト（点灯）', tiles: same('rlampOn'), tier: 0, drop: 'circuit_lamp', light: true, map: '#ffe890' };
+    for (let d = 0; d < 4; d++) {
+      BLOCKS[111 + d] = { name: 'ピストン', tiles: [tile(`pistonTop${d}`), tile('planks'), tile('pistonSide')], tier: 0, drop: 'piston', piston: d, map: '#8a8a8a' };
+      BLOCKS[115 + d] = { name: 'ピストン（のびている）', tiles: [tile(`pistonTop${d}`), tile('planks'), tile('pistonSideExt')], tier: 0, drop: 'piston', piston: d, pistonOut: true, map: '#6a6a6a' };
+    }
+    BLOCKS[119] = { name: 'ピストンのヘッド', tiles: same('pistonHead'), tier: 0, pistonHead: true, map: '#b8894f' };
     const GRASS = 1;
     const DIRT = 2;
     const STONE = 3;
@@ -3425,6 +3500,7 @@
       if (BLOCKS[id].torch) addTorchMesh(x, y, z);
       markDirty(x, z);
       markMapDirty(x, z);
+      if ((id >= 105 && id <= 119) || id === 34 || id === 35) markCircuit(x, y, z); // 回路の部品(と、ドア)が置かれた
 
       if (playSoundFlag) playSound('place');
       activateFluid(x, y, z);
@@ -3447,6 +3523,7 @@
       if (BLOCKS[id].torch) removeTorchMesh(x, y, z);
       else markDirty(x, z);
       markMapDirty(x, z);
+      if (id >= 105 && id <= 119) markCircuit(x, y, z); // 回路の部品がこわされた
 
       // 水の中の海草や昆布は、こわすとそこが水にもどる
       if (BLOCKS[id].waterlogged) {
@@ -11639,7 +11716,14 @@
         if (blockOverlapsBox(cell.x, cell.y, cell.z, camera.position.x, feetY, camera.position.z, player.radius, player.bodyHeight)) return;
         if (mobs.some(m => blockOverlapsBox(cell.x, cell.y, cell.z, m.group.position.x, m.group.position.y, m.group.position.z, m.radius, m.height))) return;
       }
-      if (addBlock(cell.x, cell.y, cell.z, item.block, true)) {
+      let blockId = item.block;
+      if (item.pistonItem) { // ピストン: いま見ている向き(横)に押す
+        const f = new THREE.Vector3();
+        camera.getWorldDirection(f);
+        blockId = PISTON_BASE + (Math.abs(f.x) > Math.abs(f.z) ? (f.x > 0 ? 0 : 1) : (f.z > 0 ? 2 : 3));
+      }
+      if (addBlock(cell.x, cell.y, cell.z, blockId, true)) {
+        if (item.pistonItem) showToast('🔧 ピストン: 見ていた向きに、ブロックを 1 つ押し出す（上の矢じるしが向き）');
         consumeHeldItem();
         bumpStat('blocksPlaced');
         updateRaycast();
@@ -11715,6 +11799,7 @@
         if (def.storage) return openInventoryScreen({ type: 'chest', key });
         if (def.brewing) return openInventoryScreen({ type: 'brew', key });
         if (def.furnace) return openInventoryScreen({ type: 'furnace', key });
+        if (def.circuitSwitch) return toggleSwitch(t.x, t.y, t.z);
         if (def.door) return toggleDoor(t.x, t.y, t.z);
         if (def.bed) return useBed(t.x, t.y, t.z);
         if (t.id === CHEST) return openChest(t.x, t.y, t.z);
@@ -12173,6 +12258,12 @@
       ITEMS[`${c.key}_bed`] = { name: `${c.name}のベッド`, kind: 'block', block: 100 + i, color: c.color, emoji: '🛏️' };
     });
 
+    // 回路(スイッチ・回路ブロック・ライト・ピストン)
+    ITEMS.switch = { name: 'スイッチ', kind: 'block', block: 105, color: '#8a8a8a', emoji: '🔘' };
+    ITEMS.circuit_wire = { name: '回路ブロック', kind: 'block', block: 107, color: '#c83020', emoji: '🟥' };
+    ITEMS.circuit_lamp = { name: '回路ライト', kind: 'block', block: 109, color: '#ffe890', emoji: '💡' };
+    ITEMS.piston = { name: 'ピストン', kind: 'block', block: 111, pistonItem: true, color: '#b8894f', emoji: '🔧' };
+
     /* --- Potions (ポーション) --- */
     // effect: どんな力か（下の EFFECTS）。level: 強さ。seconds: 続く秒数（回復・解毒はすぐ効くので無し）
     // 作り方: 水のビン＋材料 → ポーション。ポーション＋ダイヤ → 強いポーション（strongOf）
@@ -12499,6 +12590,10 @@
       ...BED_COLORS.map(c => shaped(`${c.key}_bed`, 1, ['WWW', 'PPP'], { W: `wool_${c.key}`, P: 'planks' })),
       // 羊毛は染料で色を変えられる(白い羊毛 + 染料)
       ...['red', 'yellow', 'blue', 'green', 'black'].map(k => shapeless(`wool_${k}`, 1, ['wool_white', `${k}_dye`])),
+      shapeless('circuit_wire', 4, ['iron', 'coal', 'gunpowder']),
+      shaped('switch', 1, ['K', 'S'], { K: 'stick', S: 'stone' }),
+      shaped('circuit_lamp', 1, ['.G.', 'GRG', '.G.'], { G: 'glass', R: 'circuit_wire' }),
+      shaped('piston', 1, ['PPP', 'SIS', 'SRS'], { P: 'planks', S: 'stone', I: 'iron', R: 'circuit_wire' }),
       shaped('big_bag', 1, ['XXX', 'X.X', 'XXX'], { X: 'string' }),
       shaped('ladder', 3, ['K.K', 'KKK', 'K.K'], { K: 'stick' }),
       shaped('door', 1, ['PP', 'PP', 'PP'], { P: 'planks' }),
@@ -13556,6 +13651,139 @@
       blockChanges.set(blockKey(x, y, z), id);
       markDirty(x, z);
       markMapDirty(x, z);
+    }
+
+    /* --- Circuits (回路のかんたん版) --- */
+    // 電気の元は「スイッチ(ON)」。「回路ブロック」(電線)はとなりあった(上下左右前後)ものがつながって、
+    // スイッチがとなりにあるつながりぜんぶが「通電」して赤く光る。
+    // ライト・ドア・ピストンは、となりに ON のスイッチか通電した回路ブロックがあると動く。
+    // ピストンは、置いたときに見ていた向きに「1 ブロック」を押し出す。電気が切れるとヘッドがもどる(ブロックはもどらない)。
+    // 状態はブロックの番号に入っているので、セーブは今までの `changes` のまま(通電の状態は読みこんだあとに最初の変化で計算し直す)。
+    const SWITCH_ON = 106;
+    const WIRE_OFF = 107;
+    const WIRE_ON = 108;
+    const CLAMP_OFF = 109;
+    const CLAMP_ON = 110;
+    const PISTON_BASE = 111;
+    const PISTON_OUT = 115;
+    const PISTON_HEAD = 119;
+    const AXIS_DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const NEIGH6 = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+    var circuitDirty = new Set(); // var: 世界を作っているとき(まだここまで読まれていない)にドアが置かれても、エラーにならないように
+    const doorPower = new Map(); // ドアの前回の通電(手で開け閉めしたドアを、むやみに動かさないため)
+    let circuitTimer = 0;
+    const isWireId = id => id === WIRE_OFF || id === WIRE_ON;
+    const isPistonId = id => id >= PISTON_BASE && id < PISTON_HEAD;
+    const isDeviceId = id => id === CLAMP_OFF || id === CLAMP_ON || id === DOOR_CLOSED || id === DOOR_OPEN || isPistonId(id);
+
+    function markCircuit(x, y, z) { if (circuitDirty) circuitDirty.add(`${x},${y},${z}`); }
+
+    function toggleSwitch(x, y, z) {
+      const id = getBlock(x, y, z);
+      replaceBlock(x, y, z, id === SWITCH_ON ? 105 : SWITCH_ON);
+      playSound('place');
+      markCircuit(x, y, z);
+      bumpStat('switches');
+    }
+
+    // となりに ON のスイッチか通電した回路ブロックがあるか
+    function isPoweredCell(x, y, z) {
+      return NEIGH6.some(([dx, dy, dz]) => {
+        const id = getBlock(x + dx, y + dy, z + dz);
+        return id === SWITCH_ON || id === WIRE_ON;
+      });
+    }
+
+    function pushableBlock(id) {
+      const def = BLOCKS[id];
+      return id !== 0 && def && def.tier < 99 && id !== BEDROCK && !def.fluid && !def.circuitSwitch && !isWireId(id) && !isDeviceId(id) &&
+        id !== PISTON_HEAD && !def.storage && !def.furnace && !def.torch && !def.bell && !def.spawner && !def.crystal && render3d(def);
+    }
+    const render3d = def => def.render !== 'cross' && def.render !== 'torch';
+    const isFreeCell = (x, y, z) => inBounds(x, y, z) && (getBlock(x, y, z) === 0 || !!BLOCKS[getBlock(x, y, z)].replaceable || BLOCKS[getBlock(x, y, z)].render === 'cross');
+
+    function setPiston(x, y, z, id, extend) {
+      const dir = BLOCKS[id].piston;
+      const [dx, dz] = AXIS_DIRS[dir];
+      const fx = x + dx, fz = z + dz;
+      if (extend) {
+        const front = getBlock(fx, y, fz);
+        if (!isFreeCell(fx, y, fz)) {
+          // 前に押せるブロックがあれば、その先へ 1 ブロック押し出す
+          if (!pushableBlock(front) || !isFreeCell(fx + dx, y, fz + dz)) {
+            spawnParticles(new THREE.Vector3(x, y + 0.7, z), 0x888888, 6, 2); // 押せない
+            return false;
+          }
+          replaceBlock(fx + dx, y, fz + dz, front);
+        }
+        replaceBlock(fx, y, fz, PISTON_HEAD);
+        replaceBlock(x, y, z, PISTON_OUT + dir);
+        playSound('place');
+      } else {
+        if (getBlock(fx, y, fz) === PISTON_HEAD) replaceBlock(fx, y, fz, 0);
+        replaceBlock(x, y, z, PISTON_BASE + dir);
+        playSound('place');
+      }
+      return true;
+    }
+
+    // 1 つの場所に変化があったとき、そのまわりのつながりを調べ直す
+    function circuitScan(x, y, z) {
+      const devices = new Map();
+      const done = new Set();
+      const seeds = [[x, y, z], ...NEIGH6.map(([dx, dy, dz]) => [x + dx, y + dy, z + dz])];
+      for (const [sx, sy, sz] of seeds) {
+        const id = getBlock(sx, sy, sz);
+        const key = `${sx},${sy},${sz}`;
+        if (isWireId(id) && !done.has(key)) {
+          const comp = [];
+          const stack = [[sx, sy, sz]];
+          done.add(key);
+          let powered = false;
+          while (stack.length && comp.length < 500) {
+            const [cx, cy, cz] = stack.pop();
+            comp.push([cx, cy, cz]);
+            for (const [dx, dy, dz] of NEIGH6) {
+              const nx = cx + dx, ny = cy + dy, nz = cz + dz;
+              const nid = getBlock(nx, ny, nz);
+              const nkey = `${nx},${ny},${nz}`;
+              if (isWireId(nid)) {
+                if (!done.has(nkey)) { done.add(nkey); stack.push([nx, ny, nz]); }
+              } else if (nid === SWITCH_ON) powered = true;
+              else if (isDeviceId(nid)) devices.set(nkey, [nx, ny, nz]);
+            }
+          }
+          comp.forEach(([cx, cy, cz]) => {
+            const want = powered ? WIRE_ON : WIRE_OFF;
+            if (getBlock(cx, cy, cz) !== want) replaceBlock(cx, cy, cz, want);
+          });
+        } else if (isDeviceId(id)) devices.set(key, [sx, sy, sz]);
+      }
+      devices.forEach(([dx, dy, dz], key) => {
+        const id = getBlock(dx, dy, dz);
+        const powered = isPoweredCell(dx, dy, dz);
+        if (id === CLAMP_OFF || id === CLAMP_ON) {
+          if ((id === CLAMP_ON) !== powered) replaceBlock(dx, dy, dz, powered ? CLAMP_ON : CLAMP_OFF);
+        } else if (id === DOOR_CLOSED || id === DOOR_OPEN) {
+          if (!!doorPower.get(key) !== powered) {
+            doorPower.set(key, powered);
+            replaceBlock(dx, dy, dz, powered ? DOOR_OPEN : DOOR_CLOSED);
+            playSound('place');
+          }
+        } else if (isPistonId(id)) {
+          const out = id >= PISTON_OUT;
+          if (powered !== out) setPiston(dx, dy, dz, id, powered);
+        }
+      });
+    }
+
+    function updateCircuits(delta) {
+      circuitTimer -= delta;
+      if (circuitTimer > 0 || circuitDirty.size === 0) return;
+      circuitTimer = 0.1;
+      const keys = [...circuitDirty].slice(0, 40);
+      keys.forEach(k => circuitDirty.delete(k));
+      keys.forEach(k => circuitScan(...k.split(',').map(Number)));
     }
 
     function hasWaterNearby(x, y, z) {
@@ -16453,6 +16681,7 @@
         updateParticles(delta);
         updateRaycast();
         updateWeather(delta);
+        updateCircuits(delta);
         updatePets(delta);
         updateAtmosphere(delta);
         updateBossTrigger();
@@ -17445,6 +17674,7 @@
         startBloodMoon,
         endBloodMoon,
         updateAtmosphere,
+        updateCircuits, circuitScan, toggleSwitch, circuitDirty,
         updateWeather, setWeather, chargeCreeper, weather,
         mountHorse, dismountHorse, updateRiding, get riding() { return riding; }, usePetOn, tamePet, updatePets, findSpotNearPlayer, catScare, updatePet, get petRoster() { return petRoster; },
         updateSpawning,
