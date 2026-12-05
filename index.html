@@ -2424,6 +2424,92 @@
       ctx.fillRect(0, 8, 16, 8);
       ctx.fillRect(0, 14, 2, 2);
     });
+    // 色つきベッド(羊毛で作る)。赤は前からのベッド(38)。ほかの 5 色は 100 番から
+    const BED_COLORS = [
+      { key: 'blue', name: '青', color: '#2c5cc8', dark: '#1c449a' },
+      { key: 'yellow', name: '黄色', color: '#e8c82c', dark: '#c0a01c' },
+      { key: 'green', name: '緑', color: '#3c9a3c', dark: '#2c7a2c' },
+      { key: 'white', name: '白', color: '#e8e8e8', dark: '#b8b8b8' },
+      { key: 'black', name: '黒', color: '#2a2a2a', dark: '#141414' }
+    ];
+    BED_COLORS.forEach(c => {
+      textures[`bedTop_${c.key}`] = createPixelTexture(ctx => {
+        ctx.fillStyle = c.color;
+        ctx.fillRect(0, 0, 16, 16);
+        ctx.fillStyle = '#f0f0f0';
+        ctx.fillRect(2, 1, 12, 4);
+        ctx.fillStyle = c.dark;
+        ctx.fillRect(0, 6, 16, 1);
+      });
+      textures[`bedSide_${c.key}`] = createPixelTexture(ctx => {
+        ctx.fillStyle = c.color;
+        ctx.fillRect(0, 0, 16, 8);
+        ctx.fillStyle = '#8a6236';
+        ctx.fillRect(0, 8, 16, 8);
+        ctx.fillRect(0, 14, 2, 2);
+      });
+    });
+    // 回路(スイッチ・回路ブロック・ライト・ピストン)の絵
+    const rsStone = ctx => speckle(ctx, '#7a7a7a', ['#6a6a6a', '#8a8a8a'], 40);
+    textures.switchOff = createPixelTexture(ctx => {
+      rsStone(ctx);
+      ctx.fillStyle = '#4a4a4a'; ctx.fillRect(5, 11, 6, 3);        // 土台
+      ctx.fillStyle = '#8a5a2a'; for (let i = 0; i < 6; i++) ctx.fillRect(4 + i * 0.7 | 0, 10 - i, 2, 2); // 左にたおれたレバー
+      ctx.fillStyle = '#d8d8d8'; ctx.fillRect(2, 3, 3, 3);
+    });
+    textures.switchOn = createPixelTexture(ctx => {
+      rsStone(ctx);
+      ctx.fillStyle = '#4a4a4a'; ctx.fillRect(5, 11, 6, 3);
+      ctx.fillStyle = '#8a5a2a'; for (let i = 0; i < 6; i++) ctx.fillRect(10 - i * 0.7 | 0, 10 - i, 2, 2); // 右にたおれたレバー
+      ctx.fillStyle = '#ff3a2a'; ctx.fillRect(10, 2, 4, 4);
+    });
+    textures.wireOff = createPixelTexture(ctx => {
+      speckle(ctx, '#5a4a4a', ['#4a3a3a', '#6a5a5a'], 30);
+      ctx.fillStyle = '#7a2a2a';
+      ctx.fillRect(0, 7, 16, 2); ctx.fillRect(7, 0, 2, 16);
+    });
+    textures.wireOn = createPixelTexture(ctx => {
+      speckle(ctx, '#c83020', ['#d84030', '#b82818'], 30);
+      ctx.fillStyle = '#ff9a6a';
+      ctx.fillRect(0, 7, 16, 2); ctx.fillRect(7, 0, 2, 16);
+    });
+    textures.rlampOff = createPixelTexture(ctx => {
+      ctx.fillStyle = '#4a4238'; ctx.fillRect(0, 0, 16, 16);
+      ctx.fillStyle = '#6a5a48'; ctx.fillRect(2, 2, 12, 12);
+      ctx.fillStyle = '#3a3228'; ctx.fillRect(7, 2, 2, 12); ctx.fillRect(2, 7, 12, 2);
+    });
+    textures.rlampOn = createPixelTexture(ctx => {
+      ctx.fillStyle = '#c8902a'; ctx.fillRect(0, 0, 16, 16);
+      ctx.fillStyle = '#ffe890'; ctx.fillRect(2, 2, 12, 12);
+      ctx.fillStyle = '#ffd050'; ctx.fillRect(7, 2, 2, 12); ctx.fillRect(2, 7, 12, 2);
+    });
+    // ピストンの上の面は、おす向きの矢じるし(0:+x 1:-x 2:+z 3:-z)
+    const ARROW_ROT = [Math.PI / 2, -Math.PI / 2, Math.PI, 0];
+    for (let d = 0; d < 4; d++) {
+      textures[`pistonTop${d}`] = createPixelTexture(ctx => {
+        speckle(ctx, '#b8894f', ['#a87a44'], 20);
+        ctx.save();
+        ctx.translate(8, 8);
+        ctx.rotate(ARROW_ROT[d]);
+        ctx.fillStyle = '#2a2a2a';
+        ctx.fillRect(-1, -2, 2, 8);                 // 軸
+        ctx.beginPath(); ctx.moveTo(-5, -2); ctx.lineTo(5, -2); ctx.lineTo(0, -8); ctx.fill(); // さき
+        ctx.restore();
+      });
+    }
+    textures.pistonSide = createPixelTexture(ctx => {
+      speckle(ctx, '#8a8a8a', ['#7a7a7a'], 30);
+      ctx.fillStyle = '#b8894f'; ctx.fillRect(0, 0, 16, 4);
+    });
+    textures.pistonSideExt = createPixelTexture(ctx => {
+      speckle(ctx, '#6a6a6a', ['#5a5a5a'], 30);
+      ctx.fillStyle = '#b8894f'; ctx.fillRect(0, 0, 16, 4);
+      ctx.fillStyle = '#2a2a2a'; ctx.fillRect(0, 4, 16, 1);
+    });
+    textures.pistonHead = createPixelTexture(ctx => {
+      speckle(ctx, '#b8894f', ['#a87a44'], 20);
+      ctx.fillStyle = '#6a6a6a'; ctx.fillRect(3, 3, 10, 10);
+    });
     textures.furnaceFront = createPixelTexture(ctx => {
       speckle(ctx, '#7a7a7a', ['#6a6a6a', '#8a8a8a'], 50);
       ctx.fillStyle = '#444';
@@ -2648,7 +2734,10 @@
       'gravel', 'seagrass', 'kelp', 'coralPink', 'coralOrange', 'coralPurple',
       'prismarine', 'prismarineBricks', 'darkPrismarine', 'seaLantern',
       'dripstone', 'amethyst', 'amethystBlock',
-      'abyssStone', 'glowShroom', 'abyssRift', 'mushStem', 'trapFloor', 'arrowTrap'
+      'abyssStone', 'glowShroom', 'abyssRift', 'mushStem', 'trapFloor', 'arrowTrap',
+      ...BED_COLORS.flatMap(c => [`bedTop_${c.key}`, `bedSide_${c.key}`]),
+      'switchOff', 'switchOn', 'wireOff', 'wireOn', 'rlampOff', 'rlampOn',
+      'pistonTop0', 'pistonTop1', 'pistonTop2', 'pistonTop3', 'pistonSide', 'pistonSideExt', 'pistonHead'
     ];
     const ATLAS_COLS = 8;
     const ATLAS_ROWS = Math.ceil(ATLAS_TILES.length / ATLAS_COLS);
@@ -2789,6 +2878,21 @@
       97: { name: 'キノコの柄', tiles: same('mushStem'), tier: 0, drop: 'mushroom_stem', map: '#d8d0e0' },
       63: { name: '異世界のゲート', tiles: same('portal'), tier: 99, seeThrough: true, solid: false, light: true, portal: true, render: 'glass', map: '#9a4aff' }
     };
+    BED_COLORS.forEach((c, i) => {
+      BLOCKS[100 + i] = { name: `${c.name}のベッド`, tiles: [tile(`bedTop_${c.key}`), tile('planks'), tile(`bedSide_${c.key}`)], tier: 0, drop: `${c.key}_bed`, bed: true, map: c.color };
+    });
+    // 回路(2026-12-05)。スイッチ・回路ブロック(電線)・ライト・ピストン。105〜119 番
+    BLOCKS[105] = { name: 'スイッチ（OFF）', tiles: same('switchOff'), tier: 0, drop: 'switch', circuitSwitch: true, map: '#8a8a8a' };
+    BLOCKS[106] = { name: 'スイッチ（ON）', tiles: same('switchOn'), tier: 0, drop: 'switch', circuitSwitch: true, map: '#ff5a3a' };
+    BLOCKS[107] = { name: '回路ブロック', tiles: same('wireOff'), tier: 0, drop: 'circuit_wire', map: '#5a4a4a' };
+    BLOCKS[108] = { name: '回路ブロック（通電）', tiles: same('wireOn'), tier: 0, drop: 'circuit_wire', light: true, map: '#e83a2a' };
+    BLOCKS[109] = { name: '回路ライト', tiles: same('rlampOff'), tier: 0, drop: 'circuit_lamp', map: '#6a5a48' };
+    BLOCKS[110] = { name: '回路ライト（点灯）', tiles: same('rlampOn'), tier: 0, drop: 'circuit_lamp', light: true, map: '#ffe890' };
+    for (let d = 0; d < 4; d++) {
+      BLOCKS[111 + d] = { name: 'ピストン', tiles: [tile(`pistonTop${d}`), tile('planks'), tile('pistonSide')], tier: 0, drop: 'piston', piston: d, map: '#8a8a8a' };
+      BLOCKS[115 + d] = { name: 'ピストン（のびている）', tiles: [tile(`pistonTop${d}`), tile('planks'), tile('pistonSideExt')], tier: 0, drop: 'piston', piston: d, pistonOut: true, map: '#6a6a6a' };
+    }
+    BLOCKS[119] = { name: 'ピストンのヘッド', tiles: same('pistonHead'), tier: 0, pistonHead: true, map: '#b8894f' };
     const GRASS = 1;
     const DIRT = 2;
     const STONE = 3;
@@ -3396,6 +3500,7 @@
       if (BLOCKS[id].torch) addTorchMesh(x, y, z);
       markDirty(x, z);
       markMapDirty(x, z);
+      if ((id >= 105 && id <= 119) || id === 34 || id === 35) markCircuit(x, y, z); // 回路の部品(と、ドア)が置かれた
 
       if (playSoundFlag) playSound('place');
       activateFluid(x, y, z);
@@ -3418,6 +3523,7 @@
       if (BLOCKS[id].torch) removeTorchMesh(x, y, z);
       else markDirty(x, z);
       markMapDirty(x, z);
+      if (id >= 105 && id <= 119) markCircuit(x, y, z); // 回路の部品がこわされた
 
       // 水の中の海草や昆布は、こわすとそこが水にもどる
       if (BLOCKS[id].waterlogged) {
@@ -6565,7 +6671,7 @@
       player.portalTimer = 0;
       player.justTeleported = false;
       // ベッドで復活地点を決めていて、ベッドが残っていればそこから
-      if (spawnPoint && getBlock(spawnPoint.x, spawnPoint.y - 0.5, spawnPoint.z) === BED) {
+      if (spawnPoint && (BLOCKS[getBlock(spawnPoint.x, spawnPoint.y - 0.5, spawnPoint.z)] || {}).bed) {
         camera.position.set(spawnPoint.x, spawnPoint.y + player.eye, spawnPoint.z);
         player.velocity.set(0, 0, 0);
       } else {
@@ -6799,6 +6905,107 @@
       addBox(group, [0.1, 0.08, 0.14], new THREE.MeshLambertMaterial({ color: 0xf0a020 }), [0, 0.68, 0.38]); // くちばし
       addBox(group, [0.1, 0.12, 0.1], new THREE.MeshLambertMaterial({ color: 0xd03030 }), [0, 0.88, 0.2]);  // とさか
       return { group, head, legs };
+    }
+
+    // ヒツジ: もこもこの毛(色はいろいろ。woolKey の羊毛を落とす)
+    const SHEEP_COLORS = [['white', 0xf0f0f0, 70], ['black', 0x383838, 12], ['yellow', 0xe8c82c, 6], ['red', 0xd04a3c, 6], ['blue', 0x3c6ad0, 6]];
+    function buildSheep() {
+      const group = new THREE.Group();
+      let r = Math.random() * 100;
+      let pick = SHEEP_COLORS[0];
+      for (const c of SHEEP_COLORS) { r -= c[2]; if (r <= 0) { pick = c; break; } }
+      const wool = new THREE.MeshLambertMaterial({ color: pick[1] });
+      const skin = new THREE.MeshLambertMaterial({ color: 0xd8c4a8 });
+      const legs = buildFourLegs(group, [0.6, 0.55, 0.9], 0.65, pick[1], [0.12, 0.4, 0.12], 0.2, [0.18, 0.28]);
+      legs.forEach(leg => { leg.material = skin; });
+      const head = addBox(group, [0.32, 0.34, 0.34], skin, [0, 0.8, 0.58]);
+      addBox(group, [0.38, 0.14, 0.38], wool, [0, 1.0, 0.52]); // 頭の毛
+      return { group, head, legs, woolKey: pick[0] };
+    }
+
+    // ウサギ: 小さくて耳が長い。人が近づくと逃げる(skittish)
+    function buildRabbit() {
+      const group = new THREE.Group();
+      const color = [0x9a7a52, 0xe8e4dc, 0x8a8480][Math.floor(Math.random() * 3)];
+      const fur = new THREE.MeshLambertMaterial({ color });
+      const legs = buildFourLegs(group, [0.26, 0.24, 0.4], 0.26, color, [0.07, 0.14, 0.07], 0.07, [0.09, 0.14]);
+      const head = addBox(group, [0.2, 0.2, 0.22], fur, [0, 0.4, 0.24]);
+      addBox(group, [0.05, 0.22, 0.05], fur, [-0.05, 0.62, 0.2]); // 耳
+      addBox(group, [0.05, 0.22, 0.05], fur, [0.05, 0.62, 0.2]);
+      addBox(group, [0.1, 0.1, 0.1], new THREE.MeshLambertMaterial({ color: 0xf4f4f4 }), [0, 0.3, -0.24]); // しっぽ
+      return { group, head, legs };
+    }
+
+    // キツネ: オレンジの体、白い胸、ふさふさのしっぽ
+    function buildFox() {
+      const group = new THREE.Group();
+      const fur = new THREE.MeshLambertMaterial({ color: 0xd8742a });
+      const white = new THREE.MeshLambertMaterial({ color: 0xf4eee4 });
+      const legs = buildFourLegs(group, [0.34, 0.32, 0.7], 0.42, 0xd8742a, [0.09, 0.3, 0.09], 0.15, [0.11, 0.22]);
+      legs.forEach(leg => { leg.material = new THREE.MeshLambertMaterial({ color: 0x3a2a20 }); });
+      const head = addBox(group, [0.3, 0.26, 0.28], fur, [0, 0.58, 0.45]);
+      addBox(group, [0.14, 0.12, 0.16], white, [0, 0.52, 0.63]); // 口
+      addBox(group, [0.07, 0.12, 0.05], fur, [-0.1, 0.78, 0.42]); // 耳
+      addBox(group, [0.07, 0.12, 0.05], fur, [0.1, 0.78, 0.42]);
+      const tail = addBox(group, [0.16, 0.16, 0.5], fur, [0, 0.5, -0.55]);
+      tail.rotation.x = -0.4;
+      addBox(group, [0.16, 0.16, 0.12], white, [0, 0.4, -0.78]);
+      return { group, head, legs, tail };
+    }
+
+    // オオカミ: 灰色の体と、とがった耳としっぽ。なかまになると赤い首輪がつく(collar)
+    function buildWolf() {
+      const group = new THREE.Group();
+      const fur = new THREE.MeshLambertMaterial({ color: 0xb8b8b8 });
+      const dark = new THREE.MeshLambertMaterial({ color: 0x8a8a8a });
+      const legs = buildFourLegs(group, [0.4, 0.4, 0.8], 0.55, 0xb8b8b8, [0.12, 0.4, 0.12], 0.2, [0.14, 0.28]);
+      const head = addBox(group, [0.38, 0.34, 0.34], fur, [0, 0.72, 0.5]);
+      addBox(group, [0.2, 0.16, 0.2], dark, [0, 0.66, 0.74]); // はな
+      addBox(group, [0.1, 0.14, 0.08], dark, [-0.12, 0.96, 0.46]); // 耳
+      addBox(group, [0.1, 0.14, 0.08], dark, [0.12, 0.96, 0.46]);
+      const tail = addBox(group, [0.1, 0.1, 0.4], fur, [0, 0.7, -0.55]);
+      tail.rotation.x = -0.5;
+      const collar = addBox(group, [0.42, 0.1, 0.1], new THREE.MeshLambertMaterial({ color: 0xd02020 }), [0, 0.6, 0.34]);
+      collar.visible = false;
+      return { group, head, legs, tail, collar };
+    }
+
+    // ネコ: 小さなトラねこ。しっぽが長い
+    function buildCat() {
+      const group = new THREE.Group();
+      const fur = new THREE.MeshLambertMaterial({ color: 0xe0a050 });
+      const dark = new THREE.MeshLambertMaterial({ color: 0x8a5a2a });
+      const legs = buildFourLegs(group, [0.26, 0.26, 0.55], 0.36, 0xe0a050, [0.07, 0.24, 0.07], 0.12, [0.09, 0.18]);
+      const head = addBox(group, [0.26, 0.24, 0.24], fur, [0, 0.5, 0.36]);
+      addBox(group, [0.06, 0.08, 0.05], dark, [-0.08, 0.68, 0.34]); // 耳
+      addBox(group, [0.06, 0.08, 0.05], dark, [0.08, 0.68, 0.34]);
+      addBox(group, [0.1, 0.06, 0.04], new THREE.MeshLambertMaterial({ color: 0xf0c0c0 }), [0, 0.46, 0.49]); // はな
+      addBox(group, [0.28, 0.05, 0.3], dark, [0, 0.5, 0]); // しま
+      const tail = addBox(group, [0.06, 0.06, 0.5], fur, [0, 0.45, -0.5]);
+      tail.rotation.x = -0.6;
+      const collar = addBox(group, [0.28, 0.06, 0.06], new THREE.MeshLambertMaterial({ color: 0x2060d0 }), [0, 0.4, 0.24]);
+      collar.visible = false;
+      return { group, head, legs, tail, collar };
+    }
+
+    // 馬: 大きな体と長い首。毛の色はいろいろ。乗っているあいだは、前(首と頭)を見えなくする(front)
+    const HORSE_COATS = [0x8a5a30, 0x6a3a1e, 0xe8e4dc, 0x2e2622, 0xb88a50];
+    function buildHorse() {
+      const group = new THREE.Group();
+      const coat = HORSE_COATS[Math.floor(Math.random() * HORSE_COATS.length)];
+      const fur = new THREE.MeshLambertMaterial({ color: coat });
+      const dark = new THREE.MeshLambertMaterial({ color: 0x2a2018 });
+      const legs = buildFourLegs(group, [0.6, 0.6, 1.3], 1.0, coat, [0.15, 0.75, 0.15], 0.37, [0.22, 0.5]);
+      const front = new THREE.Group();
+      group.add(front);
+      addBox(front, [0.28, 0.7, 0.3], fur, [0, 1.45, 0.75]); // 首
+      const head = addBox(front, [0.3, 0.32, 0.55], fur, [0, 1.75, 0.95]);
+      addBox(front, [0.08, 0.14, 0.08], dark, [-0.1, 2.0, 0.78]); // 耳
+      addBox(front, [0.08, 0.14, 0.08], dark, [0.1, 2.0, 0.78]);
+      addBox(front, [0.08, 0.5, 0.2], dark, [0, 1.55, 0.58]); // たてがみ
+      const tail = addBox(group, [0.1, 0.7, 0.1], dark, [0, 1.0, -0.72]);
+      tail.rotation.x = 0.25;
+      return { group, head, legs, tail, front };
     }
 
     // コウモリ: 小さな体と、はばたく羽。地下をふわふわ飛ぶだけで、おそってこない
@@ -7301,10 +7508,26 @@
       pig: { name: 'ブタ', emoji: '🐷', ai: 'passive', passive: true, noBurn: true, health: 10, speed: 1.4, radius: 0.35, height: 1.0, sight: 10, drop: 'raw_meat', dropCount: [1, 2], build: buildPig },
       cow: { name: 'ウシ', emoji: '🐮', ai: 'passive', passive: true, noBurn: true, health: 12, speed: 1.2, radius: 0.4, height: 1.3, sight: 10, drop: 'raw_meat', dropCount: [2, 3], build: buildCow },
       chicken: { name: 'ニワトリ', emoji: '🐔', ai: 'passive', passive: true, noBurn: true, health: 6, speed: 1.6, radius: 0.25, height: 0.9, sight: 10, drop: 'feather', dropCount: [1, 2], build: buildChicken },
+      sheep: { name: 'ヒツジ', emoji: '🐑', ai: 'passive', passive: true, noBurn: true, health: 8, speed: 1.3, radius: 0.4, height: 1.1, sight: 10, drop: 'raw_meat', dropCount: [1, 2], build: buildSheep },
+      rabbit: { name: 'ウサギ', emoji: '🐰', ai: 'passive', passive: true, skittish: true, noBurn: true, health: 3, speed: 2.6, radius: 0.18, height: 0.5, sight: 8, drop: 'raw_meat', dropCount: [1, 1], build: buildRabbit },
+      fox: { name: 'キツネ', emoji: '🦊', ai: 'passive', passive: true, skittish: true, noBurn: true, health: 8, speed: 2.8, radius: 0.28, height: 0.7, sight: 12, drop: 'raw_meat', dropCount: [1, 1], build: buildFox },
+      // ペット候補(野生のうちは歩き回るだけ。tameWith の食べ物をあげるとなかまになる。pet: true)
+      wolf: { name: 'オオカミ', emoji: '🐺', ai: 'pet', passive: true, pet: true, tameWith: 'bone', noBurn: true, health: 16, speed: 3.0, radius: 0.32, height: 0.85, sight: 16, damage: 4, build: buildWolf },
+      cat: { name: 'ネコ', emoji: '🐱', ai: 'pet', passive: true, pet: true, tameWith: 'raw_fish', noBurn: true, health: 10, speed: 3.0, radius: 0.22, height: 0.6, sight: 12, damage: 0, build: buildCat },
+      // 馬: 右クリックで乗れる(のるとなかまになる)。ふつうの 2 倍以上の速さで走れて、高くジャンプできる。おいていってもその場にいる(stays)
+      horse: { name: '馬', emoji: '🐴', ai: 'pet', passive: true, pet: true, rideable: true, stays: true, noBurn: true, health: 30, speed: 2.2, radius: 0.5, height: 1.6, sight: 12, build: buildHorse },
       // 村人（おそってこない。右クリックで交換。赤い月の夜は敵にねらわれる）
       villager: { name: '村人', emoji: '🧑‍🌾', ai: 'villager', passive: true, villager: true, noBurn: true, health: 20, speed: 1.3, radius: 0.3, height: 1.9, sight: 10, build: buildVillager }
     };
     const ANIMALS = ['pig', 'cow', 'chicken'];
+    // 地形ごとに出てくる動物(明るい草の上だけ)。[種類, 出やすさ]
+    const ANIMAL_BY_BIOME = {
+      plains: [['pig', 3], ['cow', 3], ['chicken', 3], ['sheep', 4], ['rabbit', 2], ['cat', 1], ['horse', 2]],
+      forest: [['pig', 2], ['cow', 1], ['chicken', 2], ['sheep', 1], ['wolf', 3], ['fox', 3], ['rabbit', 1]],
+      snow: [['pig', 1], ['cow', 1], ['wolf', 2], ['fox', 3], ['rabbit', 2]],
+      default: [['pig', 3], ['cow', 3], ['chicken', 3]]
+    };
+    const SOLO_ANIMALS = ['cat', 'fox', 'horse'];
 
     // x, z は中心、y は足の高さ。size はスライムの大きさ（1: 大きい, 0.5: 小さい）
     function createMob(type, x, y, z, size = 1) {
@@ -7424,6 +7647,230 @@
       playSound('eat');
     }
 
+    /* --- Pets (ペット: オオカミ・ネコ) --- */
+    // 野生のオオカミ(骨)・ネコ(魚)に食べ物をあげるとなかまになる。
+    // オオカミは近くの敵とたたかう。ネコの近くではクリーパーが逃げていく(`catScare`)。
+    // なかまは `petRoster`(セーブする)で覚えていて、世界を移ったりいなくなったりしても `updatePets` が近くに呼びもどす。
+    // たおれても死なず、20 秒後にもどってくる。右クリック(食べ物なし)で「すわる / ついてくる」。
+    let petRoster = []; // { id, type, respawn }
+    let petTimer = 0;
+
+    // プレイヤーの近くの、立てる場所をさがす
+    function findSpotNearPlayer(minR, maxR) {
+      const feetCell = Math.floor(camera.position.y - player.eye + 0.5);
+      for (let attempt = 0; attempt < 24; attempt++) {
+        const angle = Math.random() * Math.PI * 2;
+        const r = minR + Math.random() * (maxR - minR);
+        const x = Math.round(camera.position.x + Math.cos(angle) * r);
+        const z = Math.round(camera.position.z + Math.sin(angle) * r);
+        if (!isInsideWorld(x, z)) continue;
+        for (let y = feetCell + 3; y >= feetCell - 5; y--) {
+          if (isSolid(x, y - 1, z) && !isSolid(x, y, z) && !isSolid(x, y + 1, z) && !FLUIDS[getBlock(x, y, z)] && !FLUIDS[getBlock(x, y - 1, z)]) return { x, y: y - 0.5, z };
+        }
+      }
+      return null;
+    }
+
+    function makeTamed(mob, id) {
+      mob.tamed = true;
+      mob.petId = id;
+      mob.aggro = false;
+      if (mob.collar) mob.collar.visible = true;
+    }
+
+    function tamePet(mob) {
+      const entry = { id: `${Date.now()}-${Math.floor(Math.random() * 1e6)}`, type: mob.type, respawn: 0 };
+      petRoster.push(entry);
+      makeTamed(mob, entry.id);
+      spawnParticles(mob.group.position.clone().add(new THREE.Vector3(0, mob.height + 0.3, 0)), 0xff77aa, 18, 3);
+      showToast(`${mob.def.emoji} ${mob.def.name}がなかまになった！ ${mob.type === 'wolf' ? 'いっしょに戦ってくれる' : 'クリーパーを追いはらってくれる'}（右クリックで すわる/ついてくる）`);
+      bumpStat('pets');
+    }
+
+    // 馬に乗る(はじめて乗った馬は、なかま(petRoster)になる)
+    let riding = null;
+    const RIDE_SPEED = 2.2; // 歩く速さの何倍か
+    const RIDE_JUMP = 1.3;  // 跳びあがる速さの何倍か
+
+    function mountHorse(mob) {
+      if (riding) return;
+      if (!mob.tamed) {
+        const entry = { id: `${Date.now()}-${Math.floor(Math.random() * 1e6)}`, type: mob.type, respawn: 0 };
+        petRoster.push(entry);
+        makeTamed(mob, entry.id);
+        bumpStat('pets');
+      }
+      riding = mob;
+      mob.rider = true;
+      mob.sitting = false;
+      if (mob.front) mob.front.visible = false;
+      player.fallFrom = camera.position.y - player.eye;
+      showToast('🐴 馬に乗った！ 速く走れて、高くジャンプできる（Shift でおりる）');
+    }
+
+    function dismountHorse() {
+      const horse = riding;
+      if (!horse) return;
+      riding = null;
+      horse.rider = false;
+      if (horse.front) horse.front.visible = true;
+      const spot = findSpotNearPlayer(1.6, 2.6) || { x: camera.position.x, y: camera.position.y - player.eye, z: camera.position.z };
+      horse.group.position.set(spot.x, spot.y, spot.z);
+      horse.velocity.set(0, 0, 0);
+      showToast('🐴 馬からおりた（馬はここで待っている）');
+    }
+
+    // 乗っているあいだ、馬をプレイヤーの足の下に置きつづける
+    function updateRiding() {
+      if (!riding) return;
+      if (!mobs.includes(riding) || player.health <= 0) { riding = null; return; }
+      if (player.inWater) return dismountHorse();
+      const forward = new THREE.Vector3();
+      camera.getWorldDirection(forward);
+      riding.group.position.set(camera.position.x, camera.position.y - player.eye, camera.position.z);
+      riding.group.rotation.y = Math.atan2(forward.x, forward.z);
+      riding.velocity.set(0, 0, 0);
+      if (keys.forward || keys.backward || keys.left || keys.right) walkAnimation(riding, 2.4);
+      else riding.legs.forEach(leg => { leg.rotation.x = 0; });
+    }
+
+    function usePetOn(mob, held) {
+      if (mob.def.rideable) return mountHorse(mob);
+      const food = mob.def.tameWith;
+      if (!mob.tamed) {
+        if (!held || held.id !== food) return showToast(`${mob.def.emoji} 野生の${mob.def.name}。${ITEMS[food].name}をあげると なかよくなれるかも`);
+        consumeHeldItem();
+        playSound('eat');
+        if (Math.random() < 0.45) tamePet(mob);
+        else {
+          spawnParticles(mob.group.position.clone().add(new THREE.Vector3(0, mob.height + 0.3, 0)), 0x888888, 8, 2);
+          showToast(`${mob.def.emoji} まだ なれていない…もう 1 回！`);
+        }
+        return;
+      }
+      if (held && held.id === food) {
+        if (mob.health >= mob.def.health) return showToast(`${mob.def.emoji} ${mob.def.name}は元気いっぱい`);
+        consumeHeldItem();
+        mob.health = Math.min(mob.def.health, mob.health + 8);
+        spawnParticles(mob.group.position.clone().add(new THREE.Vector3(0, mob.height + 0.3, 0)), 0xff77aa, 10, 2);
+        playSound('eat');
+        return;
+      }
+      mob.sitting = !mob.sitting;
+      showToast(mob.sitting ? `${mob.def.emoji} ${mob.def.name}は ここで待っている` : `${mob.def.emoji} ${mob.def.name}が ついてくる`);
+    }
+
+    // なかまが近くにいなければ(世界を移った・遠くに置いてきた・たおれた)、プレイヤーの近くに呼びもどす
+    function updatePets(delta) {
+      petTimer -= delta;
+      if (petTimer > 0) return;
+      petTimer = 1;
+      petRoster.forEach(entry => {
+        if (mobs.some(m => m.petId === entry.id)) return;
+        entry.respawn = (entry.respawn || 0) - 1;
+        if (entry.respawn > 0) return;
+        const spot = findSpotNearPlayer(2, 4);
+        if (!spot) return;
+        const mob = createMob(entry.type, spot.x, spot.y, spot.z);
+        makeTamed(mob, entry.id);
+        spawnParticles(new THREE.Vector3(spot.x, spot.y + 0.6, spot.z), 0xff77aa, 8, 2);
+      });
+    }
+
+    function teleportPetNear(mob) {
+      const spot = findSpotNearPlayer(2, 4);
+      if (!spot) return;
+      mob.group.position.set(spot.x, spot.y, spot.z);
+      mob.velocity.set(0, 0, 0);
+      mob.petTarget = null;
+    }
+
+    // ネコの近く(7 マス)のクリーパーは逃げる。逃げる向きを返す
+    function catScare(mob) {
+      const p = mob.group.position;
+      for (const cat of mobs) {
+        if (cat.type !== 'cat' || cat.health <= 0) continue;
+        const dx = p.x - cat.group.position.x;
+        const dz = p.z - cat.group.position.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 7 && Math.abs(p.y - cat.group.position.y) < 4) return { x: dx / (d || 1), z: dz / (d || 1), cat };
+      }
+      return null;
+    }
+
+    function petStrike(mob, target, damage) {
+      target.health -= damage;
+      target.hitFlashTimer = 0.2;
+      setMobColor(target, HIT_RED);
+      spawnParticles(target.group.position.clone().add(new THREE.Vector3(0, target.height * 0.6, 0)), 0xff2222, 8, 3);
+      playSound('hit');
+      const away = new THREE.Vector3(target.group.position.x - mob.group.position.x, 0, target.group.position.z - mob.group.position.z).normalize();
+      target.velocity.x += away.x * 5;
+      target.velocity.z += away.z * 5;
+      target.velocity.y = Math.max(target.velocity.y, 3);
+      if (target.health <= 0) killMob(target);
+    }
+
+    function updatePet(mob, delta, { flatDist, toPlayer }) {
+      const p = mob.group.position;
+      if (mob.tail) mob.tail.rotation.z = Math.sin(performance.now() * 0.008) * (mob.tamed ? 0.5 : 0.1);
+      if (!mob.tamed) {
+        if (mob.fleeTimer > 0) {
+          mob.fleeTimer -= delta;
+          mob.moveX = -toPlayer.x * mob.speed * 1.6;
+          mob.moveZ = -toPlayer.z * mob.speed * 1.6;
+          mob.group.rotation.y = Math.atan2(-toPlayer.x, -toPlayer.z);
+          walkAnimation(mob, 1.6);
+        } else wanderAround(mob, delta, 0.6);
+        return;
+      }
+      if (mob.rider) return;
+      if (mob.def.stays) return wanderAround(mob, delta, 0.25); // 馬は、おいていった所にいる
+      if (mob.sitting) return;
+      if (flatDist > 26 || Math.abs(p.y - camera.position.y) > 14) return teleportPetNear(mob);
+      // オオカミ: プレイヤーのまわりの敵をたおしにいく(ボスはさける)
+      if (mob.type === 'wolf') {
+        const t = mob.petTarget;
+        if (t && (t.health <= 0 || !mobs.includes(t) || t.group.position.distanceTo(camera.position) > 18)) mob.petTarget = null;
+        if (!mob.petTarget) {
+          let best = null;
+          let bestD = 1e9;
+          for (const m of mobs) {
+            if (m.def.passive || m.def.boss || m.health <= 0) continue;
+            const toMe = m.group.position.distanceTo(camera.position);
+            if (toMe > 14 || (!m.aggro && toMe > 7)) continue;
+            const d = m.group.position.distanceTo(p);
+            if (d < bestD) { best = m; bestD = d; }
+          }
+          mob.petTarget = best;
+        }
+        const target = mob.petTarget;
+        if (target) {
+          const tp = target.group.position;
+          const dx = tp.x - p.x;
+          const dz = tp.z - p.z;
+          const d = Math.hypot(dx, dz) || 1;
+          mob.moveX = (dx / d) * mob.speed * 1.5;
+          mob.moveZ = (dz / d) * mob.speed * 1.5;
+          mob.group.rotation.y = Math.atan2(dx, dz);
+          walkAnimation(mob, mob.speed / 2);
+          if (d < mob.radius + target.radius + 0.9 && mob.attackCooldown <= 0) {
+            mob.attackCooldown = 1;
+            petStrike(mob, target, mob.def.damage);
+          }
+          return;
+        }
+      }
+      // ついていく(遠いときは走る)
+      if (flatDist > 4) {
+        const run = flatDist > 10 ? 1.8 : 1.1;
+        mob.moveX = toPlayer.x * mob.speed * run;
+        mob.moveZ = toPlayer.z * mob.speed * run;
+        mob.group.rotation.y = Math.atan2(toPlayer.x, toPlayer.z);
+        walkAnimation(mob, (mob.speed * run) / 3);
+      }
+    }
+
     function applyMobStrength(mob) {
       if (mob.def.passive) return; // 動物は深さで強くならない
       const p = mob.group.position;
@@ -7482,7 +7929,7 @@
       if (animalSpawnTimer > 0) return;
       animalSpawnTimer = 4 + Math.random() * 4;
       // コウモリと村人は passive だが動物ではないので、動物の数には入れない
-      const animalCount = mobs.reduce((n, m) => n + (m.def.passive && m.type !== 'bat' && !m.def.villager && !m.def.seaLife ? 1 : 0), 0);
+      const animalCount = mobs.reduce((n, m) => n + (m.def.passive && m.type !== 'bat' && !m.def.villager && !m.def.seaLife && !m.tamed ? 1 : 0), 0);
       if (animalCount >= ANIMAL_LIMIT || currentDepth >= 5) return;
       for (let attempt = 0; attempt < 12; attempt++) {
         const angle = Math.random() * Math.PI * 2;
@@ -7493,11 +7940,11 @@
         const groundY = findGroundY(x, z);
         const ground = getBlock(x, Math.round(groundY - 0.5), z);
         if (ground !== GRASS && ground !== SNOW_GRASS) continue; // 草の上だけ
-        const type = ANIMALS[rand(0, ANIMALS.length - 1)];
+        const type = pickWeighted(ANIMAL_BY_BIOME[biomeAt(x, z)] || ANIMAL_BY_BIOME.default);
         const mob = spawnMobAt(type, x, groundY, z);
         if (mob) {
-          // 2〜3頭のむれで出す
-          for (let i = 1; i < rand(2, 3); i++) {
+          // 2〜3頭のむれで出す(ネコ・キツネは 1 ぴき)
+          for (let i = 1; i < (SOLO_ANIMALS.includes(type) ? 1 : rand(2, 3)); i++) {
             spawnMobAt(type, x + rand(-2, 2), findGroundY(x, z), z + rand(-2, 2));
           }
           return;
@@ -8548,7 +8995,7 @@
       const center = mob.group.position.clone().add(new THREE.Vector3(0, 0.5, 0));
       removeMob(mob); // 先に消す（自分の爆発で倒されたことにならないように）
       // 深い場所のクリーパーは強いが、ダメージは18で頭打ち（満タンからは即死しない）
-      explodeAt(center, 2.6, mob.power);
+      explodeAt(center, mob.charged ? 3.6 : 2.6, mob.power); // 帯電したクリーパーは爆発が大きい
     }
 
     // 攻撃がボスの背中（弱点のコア）に当たったか
@@ -8667,6 +9114,14 @@
 
     function killMob(mob) {
       const p = mob.group.position;
+      if (mob.tamed) { // なかまは死なない。たおれて、少ししたら もどってくる
+        removeMob(mob);
+        const entry = petRoster.find(e => e.id === mob.petId);
+        if (entry) entry.respawn = 20;
+        spawnParticles(p.clone().add(new THREE.Vector3(0, 0.5, 0)), 0xffffff, 12, 3);
+        showToast(`${mob.def.emoji} ${mob.def.name}がたおれた…（20 秒したらもどってくる）`);
+        return;
+      }
       addXp(mobXp(mob));
       spawnParticles(p.clone().add(new THREE.Vector3(0, 0.8, 0)), 0xffffff, 24, 6);
       removeMob(mob);
@@ -8723,10 +9178,19 @@
 
       if (mob.elite) onEliteDefeated(mob);
 
+      if (mob.woolKey && mob.growTimer <= 0) { // ヒツジは羊毛を落とす(色つきベッドの材料)
+        const wool = rand(1, 3);
+        giveOrDrop(`wool_${mob.woolKey}`, wool);
+        showToast(`🧶 ${ITEMS[`wool_${mob.woolKey}`].name} ×${wool} を手に入れた`);
+      }
       let drop = mob.def.drop;
       if (mob.def.ai === 'ranged') {
         giveOrDrop('arrow', rand(1, 2)); // 矢も落とす
         drop = Math.random() < 0.6 ? 'coal' : 'iron';
+        if (Math.random() < 0.5) { // オオカミをなかまにする骨
+          giveOrDrop('bone', 1);
+          showToast('🦴 骨を手に入れた（野生のオオカミにあげるとなかまになる）');
+        }
       }
       // ドロップ増加: 手に持っている剣の力で、落とす数が増える
       const looting = enchLevel(inventory[selectedSlot], 'looting');
@@ -9105,7 +9569,21 @@
           // まだ気づいていない敵: 湧いた場所のあたりを、ゆっくりうろうろする
           wanderAround(mob, delta, 0.45);
         } else if (mob.def.ai === 'creeper') {
-          if (dist < 3.0) {
+          const scare = catScare(mob);
+          if (scare) {
+            // ネコがいると、シューッとせずに逃げていく
+            if (mob.exploding) {
+              mob.exploding = false;
+              mob.fuseTimer = 0;
+              mob.group.scale.setScalar(mob.baseScale);
+              setMobColor(mob, mob.tint);
+            }
+            mob.moveX = scare.x * mob.speed * 1.3;
+            mob.moveZ = scare.z * mob.speed * 1.3;
+            mob.group.rotation.y = Math.atan2(scare.x, scare.z);
+            walkAnimation(mob, mob.speed / 2);
+            if (Math.random() < delta * 2) spawnParticles(center, 0xffffff, 2, 1);
+          } else if (dist < 3.0) {
             // 起爆シーケンス中: 白く点滅＆膨張
             if (!mob.exploding) {
               mob.exploding = true;
@@ -9163,6 +9641,7 @@
             if (Math.random() < delta * 4) spawnParticles(center, 0xff77aa, 1, 1);
             tryBreed(mob);
           }
+          if (mob.def.skittish && flatDist < 6 && mob.fleeTimer <= 0 && mob.growTimer <= 0) mob.fleeTimer = 1.5; // ウサギとキツネは、人が近づくと逃げる
           if (mob.fleeTimer > 0) {
             mob.fleeTimer -= delta;
             mob.moveX = -toPlayer.x * mob.speed * 2;
@@ -9175,6 +9654,8 @@
           } else {
             wanderAround(mob, delta, 1);
           }
+        } else if (mob.def.ai === 'pet') {
+          updatePet(mob, delta, { flatDist, toPlayer });
         } else if (mob.def.ai === 'swim') {
           updateSwimmer(mob, delta, toPlayer, flatDist);
         } else if (mob.def.ai === 'beam') {
@@ -9306,7 +9787,7 @@
         // 赤い月の夜は、近くの村人をおそう
         if (((bloodMoon.active && mob.bloodMoon) || mob.raider) && mob.def.ai === 'melee') raidVillagers(mob, delta, flatDist);
 
-        moveMob(mob, delta);
+        if (!mob.rider) moveMob(mob, delta);
       });
 
       updateArrows(delta);
@@ -11235,7 +11716,14 @@
         if (blockOverlapsBox(cell.x, cell.y, cell.z, camera.position.x, feetY, camera.position.z, player.radius, player.bodyHeight)) return;
         if (mobs.some(m => blockOverlapsBox(cell.x, cell.y, cell.z, m.group.position.x, m.group.position.y, m.group.position.z, m.radius, m.height))) return;
       }
-      if (addBlock(cell.x, cell.y, cell.z, item.block, true)) {
+      let blockId = item.block;
+      if (item.pistonItem) { // ピストン: いま見ている向き(横)に押す
+        const f = new THREE.Vector3();
+        camera.getWorldDirection(f);
+        blockId = PISTON_BASE + (Math.abs(f.x) > Math.abs(f.z) ? (f.x > 0 ? 0 : 1) : (f.z > 0 ? 2 : 3));
+      }
+      if (addBlock(cell.x, cell.y, cell.z, blockId, true)) {
+        if (item.pistonItem) showToast('🔧 ピストン: 見ていた向きに、ブロックを 1 つ押し出す（上の矢じるしが向き）');
         consumeHeldItem();
         bumpStat('blocksPlaced');
         updateRaycast();
@@ -11299,6 +11787,7 @@
       // 村人を右クリック: 交換の画面
       const person = checkMobHit();
       if (person && person.mob.def.villager && person.distance < REACH) return openTrade(person.mob);
+      if (person && person.mob.def.pet && person.distance < REACH) return usePetOn(person.mob, held);
 
       // 使えるブロック
       if (t) {
@@ -11310,6 +11799,7 @@
         if (def.storage) return openInventoryScreen({ type: 'chest', key });
         if (def.brewing) return openInventoryScreen({ type: 'brew', key });
         if (def.furnace) return openInventoryScreen({ type: 'furnace', key });
+        if (def.circuitSwitch) return toggleSwitch(t.x, t.y, t.z);
         if (def.door) return toggleDoor(t.x, t.y, t.z);
         if (def.bed) return useBed(t.x, t.y, t.z);
         if (t.id === CHEST) return openChest(t.x, t.y, t.z);
@@ -11450,6 +11940,7 @@
         swingHand();
         if (tryReflectFireball()) return;
         const hit = checkMobHit();
+        if (hit && hit.mob.tamed) return; // なかまはなぐらない
         if (hit) {
           const held = heldItemDef() ? inventory[selectedSlot] : null; // 投げて飛んでいる槍の力は使えない
           const fireAspect = enchLevel(held, 'fire_aspect');
@@ -11510,12 +12001,13 @@
         case 'ShiftLeft':
         case 'ShiftRight':
           keys.sneak = true;
+          if (riding) dismountHorse();
           break;
         case 'Space':
           if (player.onGround && player.health > 0) {
             player.loud = Math.max(player.loud || 0, 0.8); // 跳ぶと音が出る
             // 跳躍のポーション: 強さ1つにつき1マス高く跳べる
-            player.velocity.y = Math.sqrt(player.jumpVelocity ** 2 + 2 * GRAVITY * effectLevel('jump'));
+            player.velocity.y = Math.sqrt(player.jumpVelocity ** 2 + 2 * GRAVITY * effectLevel('jump')) * (riding ? RIDE_JUMP : 1);
             player.onGround = false;
             playSound('jump');
           }
@@ -11697,6 +12189,7 @@
       coral_purple: { name: 'むらさきのさんご', kind: 'block', block: CORALS[2], color: '#8a4ad8', emoji: '🪸' },
       kelp: { name: '昆布', kind: 'material', color: '#3c7a2a', emoji: '🌿' },
       dried_kelp: { name: '干し昆布', kind: 'food', heal: 3, color: '#2a4a1a', emoji: '🥬' },
+      bone: { name: '骨', kind: 'material', color: '#e8e4d0', emoji: '🦴' },
       raw_fish: { name: '生の魚', kind: 'food', heal: 2, color: '#8ab0c8', emoji: '🐟' },
       cooked_fish: { name: '焼き魚', kind: 'food', heal: 7, color: '#c8904a', emoji: '🍣' },
       ink_sac: { name: 'イカスミ', kind: 'material', color: '#1a1a24', emoji: '🖤' },
@@ -11755,9 +12248,21 @@
       { key: 'black', name: '黒', block: 32, color: '#2a2a2a', emoji: '⬛', dye: '🖤' }
     ];
     COLOR_LIST.forEach(c => {
+      ITEMS[`wool_${c.key}`] = { name: `${c.name}の羊毛`, kind: 'material', color: c.color, emoji: '🧶' };
       ITEMS[`${c.key}_block`] = { name: `${c.name}のブロック`, kind: 'block', block: c.block, color: c.color, emoji: c.emoji };
       ITEMS[`${c.key}_dye`] = { name: `${c.name}の染料`, kind: 'material', color: c.color, emoji: c.dye };
     });
+
+    // 色つきベッド(羊毛 3 + 木の板 3)
+    BED_COLORS.forEach((c, i) => {
+      ITEMS[`${c.key}_bed`] = { name: `${c.name}のベッド`, kind: 'block', block: 100 + i, color: c.color, emoji: '🛏️' };
+    });
+
+    // 回路(スイッチ・回路ブロック・ライト・ピストン)
+    ITEMS.switch = { name: 'スイッチ', kind: 'block', block: 105, color: '#8a8a8a', emoji: '🔘' };
+    ITEMS.circuit_wire = { name: '回路ブロック', kind: 'block', block: 107, color: '#c83020', emoji: '🟥' };
+    ITEMS.circuit_lamp = { name: '回路ライト', kind: 'block', block: 109, color: '#ffe890', emoji: '💡' };
+    ITEMS.piston = { name: 'ピストン', kind: 'block', block: 111, pistonItem: true, color: '#b8894f', emoji: '🔧' };
 
     /* --- Potions (ポーション) --- */
     // effect: どんな力か（下の EFFECTS）。level: 強さ。seconds: 続く秒数（回復・解毒はすぐ効くので無し）
@@ -12081,6 +12586,14 @@
       shaped('chest', 1, ['PPP', 'P.P', 'PPP'], { P: 'planks' }),
       shaped('furnace', 1, ['SSS', 'S.S', 'SSS'], { S: 'stone' }),
       shaped('bed', 1, ['XXX', 'PPP'], { X: 'string', P: 'planks' }),
+      shaped('bed', 1, ['WWW', 'PPP'], { W: 'wool_red', P: 'planks' }),
+      ...BED_COLORS.map(c => shaped(`${c.key}_bed`, 1, ['WWW', 'PPP'], { W: `wool_${c.key}`, P: 'planks' })),
+      // 羊毛は染料で色を変えられる(白い羊毛 + 染料)
+      ...['red', 'yellow', 'blue', 'green', 'black'].map(k => shapeless(`wool_${k}`, 1, ['wool_white', `${k}_dye`])),
+      shapeless('circuit_wire', 4, ['iron', 'coal', 'gunpowder']),
+      shaped('switch', 1, ['K', 'S'], { K: 'stick', S: 'stone' }),
+      shaped('circuit_lamp', 1, ['.G.', 'GRG', '.G.'], { G: 'glass', R: 'circuit_wire' }),
+      shaped('piston', 1, ['PPP', 'SIS', 'SRS'], { P: 'planks', S: 'stone', I: 'iron', R: 'circuit_wire' }),
       shaped('big_bag', 1, ['XXX', 'X.X', 'XXX'], { X: 'string' }),
       shaped('ladder', 3, ['K.K', 'KKK', 'K.K'], { K: 'stick' }),
       shaped('door', 1, ['PP', 'PP', 'PP'], { P: 'planks' }),
@@ -13138,6 +13651,139 @@
       blockChanges.set(blockKey(x, y, z), id);
       markDirty(x, z);
       markMapDirty(x, z);
+    }
+
+    /* --- Circuits (回路のかんたん版) --- */
+    // 電気の元は「スイッチ(ON)」。「回路ブロック」(電線)はとなりあった(上下左右前後)ものがつながって、
+    // スイッチがとなりにあるつながりぜんぶが「通電」して赤く光る。
+    // ライト・ドア・ピストンは、となりに ON のスイッチか通電した回路ブロックがあると動く。
+    // ピストンは、置いたときに見ていた向きに「1 ブロック」を押し出す。電気が切れるとヘッドがもどる(ブロックはもどらない)。
+    // 状態はブロックの番号に入っているので、セーブは今までの `changes` のまま(通電の状態は読みこんだあとに最初の変化で計算し直す)。
+    const SWITCH_ON = 106;
+    const WIRE_OFF = 107;
+    const WIRE_ON = 108;
+    const CLAMP_OFF = 109;
+    const CLAMP_ON = 110;
+    const PISTON_BASE = 111;
+    const PISTON_OUT = 115;
+    const PISTON_HEAD = 119;
+    const AXIS_DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const NEIGH6 = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+    var circuitDirty = new Set(); // var: 世界を作っているとき(まだここまで読まれていない)にドアが置かれても、エラーにならないように
+    const doorPower = new Map(); // ドアの前回の通電(手で開け閉めしたドアを、むやみに動かさないため)
+    let circuitTimer = 0;
+    const isWireId = id => id === WIRE_OFF || id === WIRE_ON;
+    const isPistonId = id => id >= PISTON_BASE && id < PISTON_HEAD;
+    const isDeviceId = id => id === CLAMP_OFF || id === CLAMP_ON || id === DOOR_CLOSED || id === DOOR_OPEN || isPistonId(id);
+
+    function markCircuit(x, y, z) { if (circuitDirty) circuitDirty.add(`${x},${y},${z}`); }
+
+    function toggleSwitch(x, y, z) {
+      const id = getBlock(x, y, z);
+      replaceBlock(x, y, z, id === SWITCH_ON ? 105 : SWITCH_ON);
+      playSound('place');
+      markCircuit(x, y, z);
+      bumpStat('switches');
+    }
+
+    // となりに ON のスイッチか通電した回路ブロックがあるか
+    function isPoweredCell(x, y, z) {
+      return NEIGH6.some(([dx, dy, dz]) => {
+        const id = getBlock(x + dx, y + dy, z + dz);
+        return id === SWITCH_ON || id === WIRE_ON;
+      });
+    }
+
+    function pushableBlock(id) {
+      const def = BLOCKS[id];
+      return id !== 0 && def && def.tier < 99 && id !== BEDROCK && !def.fluid && !def.circuitSwitch && !isWireId(id) && !isDeviceId(id) &&
+        id !== PISTON_HEAD && !def.storage && !def.furnace && !def.torch && !def.bell && !def.spawner && !def.crystal && render3d(def);
+    }
+    const render3d = def => def.render !== 'cross' && def.render !== 'torch';
+    const isFreeCell = (x, y, z) => inBounds(x, y, z) && (getBlock(x, y, z) === 0 || !!BLOCKS[getBlock(x, y, z)].replaceable || BLOCKS[getBlock(x, y, z)].render === 'cross');
+
+    function setPiston(x, y, z, id, extend) {
+      const dir = BLOCKS[id].piston;
+      const [dx, dz] = AXIS_DIRS[dir];
+      const fx = x + dx, fz = z + dz;
+      if (extend) {
+        const front = getBlock(fx, y, fz);
+        if (!isFreeCell(fx, y, fz)) {
+          // 前に押せるブロックがあれば、その先へ 1 ブロック押し出す
+          if (!pushableBlock(front) || !isFreeCell(fx + dx, y, fz + dz)) {
+            spawnParticles(new THREE.Vector3(x, y + 0.7, z), 0x888888, 6, 2); // 押せない
+            return false;
+          }
+          replaceBlock(fx + dx, y, fz + dz, front);
+        }
+        replaceBlock(fx, y, fz, PISTON_HEAD);
+        replaceBlock(x, y, z, PISTON_OUT + dir);
+        playSound('place');
+      } else {
+        if (getBlock(fx, y, fz) === PISTON_HEAD) replaceBlock(fx, y, fz, 0);
+        replaceBlock(x, y, z, PISTON_BASE + dir);
+        playSound('place');
+      }
+      return true;
+    }
+
+    // 1 つの場所に変化があったとき、そのまわりのつながりを調べ直す
+    function circuitScan(x, y, z) {
+      const devices = new Map();
+      const done = new Set();
+      const seeds = [[x, y, z], ...NEIGH6.map(([dx, dy, dz]) => [x + dx, y + dy, z + dz])];
+      for (const [sx, sy, sz] of seeds) {
+        const id = getBlock(sx, sy, sz);
+        const key = `${sx},${sy},${sz}`;
+        if (isWireId(id) && !done.has(key)) {
+          const comp = [];
+          const stack = [[sx, sy, sz]];
+          done.add(key);
+          let powered = false;
+          while (stack.length && comp.length < 500) {
+            const [cx, cy, cz] = stack.pop();
+            comp.push([cx, cy, cz]);
+            for (const [dx, dy, dz] of NEIGH6) {
+              const nx = cx + dx, ny = cy + dy, nz = cz + dz;
+              const nid = getBlock(nx, ny, nz);
+              const nkey = `${nx},${ny},${nz}`;
+              if (isWireId(nid)) {
+                if (!done.has(nkey)) { done.add(nkey); stack.push([nx, ny, nz]); }
+              } else if (nid === SWITCH_ON) powered = true;
+              else if (isDeviceId(nid)) devices.set(nkey, [nx, ny, nz]);
+            }
+          }
+          comp.forEach(([cx, cy, cz]) => {
+            const want = powered ? WIRE_ON : WIRE_OFF;
+            if (getBlock(cx, cy, cz) !== want) replaceBlock(cx, cy, cz, want);
+          });
+        } else if (isDeviceId(id)) devices.set(key, [sx, sy, sz]);
+      }
+      devices.forEach(([dx, dy, dz], key) => {
+        const id = getBlock(dx, dy, dz);
+        const powered = isPoweredCell(dx, dy, dz);
+        if (id === CLAMP_OFF || id === CLAMP_ON) {
+          if ((id === CLAMP_ON) !== powered) replaceBlock(dx, dy, dz, powered ? CLAMP_ON : CLAMP_OFF);
+        } else if (id === DOOR_CLOSED || id === DOOR_OPEN) {
+          if (!!doorPower.get(key) !== powered) {
+            doorPower.set(key, powered);
+            replaceBlock(dx, dy, dz, powered ? DOOR_OPEN : DOOR_CLOSED);
+            playSound('place');
+          }
+        } else if (isPistonId(id)) {
+          const out = id >= PISTON_OUT;
+          if (powered !== out) setPiston(dx, dy, dz, id, powered);
+        }
+      });
+    }
+
+    function updateCircuits(delta) {
+      circuitTimer -= delta;
+      if (circuitTimer > 0 || circuitDirty.size === 0) return;
+      circuitTimer = 0.1;
+      const keys = [...circuitDirty].slice(0, 40);
+      keys.forEach(k => circuitDirty.delete(k));
+      keys.forEach(k => circuitScan(...k.split(',').map(Number)));
     }
 
     function hasWaterNearby(x, y, z) {
@@ -14823,7 +15469,7 @@
     // 天空の島から表の世界へ（ベッドの復活地点か、スタート地点にもどる）
     function travelHomeFromSky() {
       switchDimension(OVERWORLD);
-      if (spawnPoint && getBlock(spawnPoint.x, spawnPoint.y - 0.5, spawnPoint.z) === BED) arriveAt(spawnPoint.x, spawnPoint.y, spawnPoint.z);
+      if (spawnPoint && (BLOCKS[getBlock(spawnPoint.x, spawnPoint.y - 0.5, spawnPoint.z)] || {}).bed) arriveAt(spawnPoint.x, spawnPoint.y, spawnPoint.z);
       else {
         placePlayerOnGround(0, 0);
         arriveAt(camera.position.x, camera.position.y - player.eye, camera.position.z);
@@ -15599,7 +16245,8 @@
       if (player.slowTimer > 0) speedFactor *= 0.6;
       if (isBlocking()) speedFactor *= 0.4; // 盾で守っているあいだはゆっくり
       // Shift で そっと歩く（遅いかわりに、音で気づく敵（深淵）に気づかれにくい）
-      if (keys.sneak) speedFactor *= 0.45;
+      if (keys.sneak && !riding) speedFactor *= 0.45;
+      if (riding) speedFactor *= RIDE_SPEED;
       const walking = keys.forward || keys.backward || keys.left || keys.right;
       player.loud = Math.max(0, (player.loud || 0) - delta);
       player.noise = player.loud > 0 ? 16 : walking ? (keys.sneak ? 3 : 10) : (keys.sneak ? 1.5 : 3);
@@ -15755,6 +16402,114 @@
 
     const BLOOD_SKY = new THREE.Color(0x2c0608); // 赤い月の夜空
 
+    /* --- Weather (天気) --- */
+    // 表の世界だけ。晴れ → 雨(雪原では雪) → ときどきかみなりの雨、をくり返す。セーブしない(読みこむと晴れから)。
+    // 雨雲で空と光が暗くなり、屋根の下では雨が降らない。かみなりの雨は雷が落ち、クリーパーが「帯電」して強くなる。
+    const WEATHER_INFO = {
+      clear: { emoji: '☀️', name: '晴れ' },
+      rain: { emoji: '🌧️', name: '雨' },
+      snow: { emoji: '🌨️', name: '雪' },
+      storm: { emoji: '⛈️', name: 'かみなりの雨' }
+    };
+    const weather = { kind: 'clear', timer: 100 + Math.random() * 100, dim: 0, flash: 0, bolt: 6, snowing: false, sheltered: false };
+    const WEATHER_DROPS = 450;
+    const weatherOffsets = Array.from({ length: WEATHER_DROPS }, () => ({
+      x: (Math.random() - 0.5) * 30, y: Math.random() * 16 - 4, z: (Math.random() - 0.5) * 30, v: 0.8 + Math.random() * 0.4
+    }));
+    const weatherLines = new THREE.LineSegments(
+      new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(WEATHER_DROPS * 6), 3)),
+      new THREE.LineBasicMaterial({ color: 0x9fb8ff, transparent: true, opacity: 0.5 }));
+    weatherLines.frustumCulled = false;
+    weatherLines.visible = false;
+    scene.add(weatherLines);
+    const GRAY_SKY = new THREE.Color(0x5b6068);
+
+    function setWeather(kind, seconds) {
+      weather.kind = kind;
+      weather.timer = seconds || (kind === 'clear' ? 150 + Math.random() * 150 : kind === 'storm' ? 60 + Math.random() * 60 : 70 + Math.random() * 80);
+      weather.bolt = 4 + Math.random() * 4;
+      const info = WEATHER_INFO[kind === 'rain' && weather.snowing ? 'snow' : kind];
+      if (kind === 'clear') showToast('☀️ 空が晴れてきた');
+      else if (kind === 'storm') showToast('⛈️ かみなりの雨だ！ 雷が落ちる・クリーパーが帯電して強くなるぞ');
+      else showToast(`${info.emoji} ${info.name}がふってきた`);
+    }
+
+    // クリーパーを帯電させる(青白く光る。速く、爆発も強く大きい)
+    function chargeCreeper(mob) {
+      if (mob.charged) return;
+      mob.charged = true;
+      mob.power *= 1.6;
+      mob.speed *= 1.25;
+      mob.fuseDuration = 1.0;
+      mob.tint = mob.tint.clone().multiply(new THREE.Color(0.55, 0.85, 1.9));
+      setMobColor(mob, mob.tint);
+    }
+
+    function updateWeather(delta) {
+      const outside = currentDim === OVERWORLD && currentDepth < 5;
+      // 天気は表の世界だけ。赤い月の夜は晴れ(空が赤いので)
+      if (currentDim === OVERWORLD) {
+        if (bloodMoon.active && weather.kind !== 'clear') { weather.kind = 'clear'; weather.timer = 60; }
+        weather.timer -= delta;
+        if (weather.timer <= 0) {
+          if (weather.kind !== 'clear') setWeather('clear');
+          else if (bloodMoon.active || (isBloodMoonDay() && timeOfDay > NIGHT_START - 0.1)) weather.timer = 30;
+          else setWeather(Math.random() < 0.35 ? 'storm' : 'rain');
+        }
+      }
+      const cx = camera.position.x;
+      const cz = camera.position.z;
+      weather.snowing = biomeAt(Math.round(cx), Math.round(cz)) === 'snow';
+      const target = !outside || weather.kind === 'clear' ? 0 : weather.kind === 'storm' ? 1 : 0.65;
+      weather.dim += THREE.MathUtils.clamp(target - weather.dim, -delta / 5, delta / 5);
+      if (weather.flash > 0) weather.flash = Math.max(0, weather.flash - delta);
+
+      // 屋根の下か(頭の上 14 マスに地面や屋根があれば、雨はあたらない)
+      weather.sheltered = false;
+      for (let dy = 1; dy <= 14; dy++) {
+        if (isSolid(cx, camera.position.y + dy, cz)) { weather.sheltered = true; break; }
+      }
+      const falling = outside && weather.kind !== 'clear' && !weather.sheltered && !player.headUnderwater;
+      weatherLines.visible = falling;
+      if (falling) {
+        const snow = weather.snowing;
+        const attr = weatherLines.geometry.attributes.position;
+        const len = snow ? 0.12 : 0.7;
+        const speed = snow ? 3 : 22;
+        weatherLines.material.color.setHex(snow ? 0xffffff : 0x9fb8ff);
+        weatherLines.material.opacity = snow ? 0.85 : 0.5;
+        const wind = weather.kind === 'storm' ? 0.12 : 0.03;
+        weatherOffsets.forEach((d, i) => {
+          d.y -= speed * d.v * delta;
+          if (d.y < -8) d.y += 20;
+          const x = cx + d.x + (snow ? Math.sin(performance.now() * 0.001 + i) * 0.4 : 0);
+          const y = camera.position.y + d.y;
+          const z = cz + d.z;
+          attr.setXYZ(i * 2, x, y, z);
+          attr.setXYZ(i * 2 + 1, x + (snow ? 0 : len * wind * 8), y + len, z);
+        });
+        attr.needsUpdate = true;
+      }
+      if (!outside) return;
+
+      if (weather.kind === 'storm') {
+        weather.bolt -= delta;
+        if (weather.bolt <= 0) {
+          weather.bolt = 5 + Math.random() * 9;
+          const angle = Math.random() * Math.PI * 2;
+          const r = 14 + Math.random() * 26;
+          const x = Math.round(cx + Math.cos(angle) * r);
+          const z = Math.round(cz + Math.sin(angle) * r);
+          if (isInsideWorld(x, z)) {
+            strikeLightning(new THREE.Vector3(x, findGroundY(x, z), z));
+            weather.flash = 0.25;
+          }
+        }
+        // 雷の夜は、クリーパーが帯電する
+        mobs.forEach(mob => { if (mob.type === 'creeper') chargeCreeper(mob); });
+      }
+    }
+
     function updateAtmosphere(delta) {
       const before = timeOfDay;
       timeOfDay = (timeOfDay + delta / DAY_CYCLE_SECONDS) % 1;
@@ -15833,12 +16588,19 @@
       ambientLight.intensity = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.2, 0.7, daylight), 0.12, underground);
       if (effectLevel('night') > 0) ambientLight.intensity = Math.max(ambientLight.intensity, 0.75); // 暗視のポーション
       sunLight.intensity = THREE.MathUtils.lerp(0.05, 0.9, daylight);
+      // 雨雲: 光がへり、空が灰色になる。雷のしゅんかんはまぶしく光る
+      const cloudy = weather.dim * (1 - underground);
+      sunLight.intensity *= 1 - 0.55 * cloudy;
+      ambientLight.intensity *= 1 - 0.2 * cloudy;
+      if (weather.flash > 0 && underground < 1) ambientLight.intensity += 2.2 * (weather.flash / 0.25);
       torchLight.intensity = Math.max(THREE.MathUtils.lerp(0, 4, underground), THREE.MathUtils.lerp(2, 0, daylight));
       // 赤い月の夜は、空も光も赤みがかる
       const bloody = bloodMoon.active && underground < 1;
       ambientLight.color.setHex(bloody ? 0xffb0b0 : 0xffffff);
       sunLight.color.setHex(bloody ? 0xff9090 : 0xffffff);
       skyColor.lerpColors(bloody ? BLOOD_SKY : NIGHT_SKY, DAY_SKY, daylight);
+      skyColor.lerp(GRAY_SKY.clone().multiplyScalar(0.25 + 0.75 * daylight), cloudy * 0.8);
+      if (weather.flash > 0 && underground < 1) skyColor.lerp(new THREE.Color(0xdde8ff), weather.flash / 0.25);
       scene.background.lerpColors(skyColor, CAVE_DARK, underground);
       scene.fog.color.copy(scene.background);
       // 水の中では、青くてぼんやりした景色にする（水の中にいる感じを出す）
@@ -15849,7 +16611,7 @@
         scene.fog.far = effectLevel('night') > 0 ? 36 : 20; // 海の中を見わたせるように少し遠くまで
       } else {
         scene.fog.near = FOG_NEAR;
-        scene.fog.far = FOG_FAR;
+        scene.fog.far = FOG_FAR * (1 - 0.35 * cloudy); // 雨で見とおしが悪くなる
       }
 
       depthDisplay.textContent = `深さ: ${depth}m (最深記録: ${deepestDepth}m)`;
@@ -15861,13 +16623,15 @@
         checkAchievements();
       }
       const isDay = timeOfDay < NIGHT_START;
+      const wInfo = weather.kind === 'clear' || currentDim !== OVERWORLD ? null : WEATHER_INFO[weather.kind === 'rain' && weather.snowing ? 'snow' : weather.kind];
+      const wText = wInfo ? ` ${wInfo.emoji}${wInfo.name}` : '';
       const secondsLeft = ((isDay ? NIGHT_START : 1) - timeOfDay) * DAY_CYCLE_SECONDS;
       if (bloodMoon.active) {
-        timeDisplay.textContent = `🔴 ${dayCount}日目 赤い月（朝まで ${formatSeconds(secondsLeft)}）たおした ${bloodMoon.kills}${bloodMoon.failed ? '・ほうび無し' : ''}`;
+        timeDisplay.textContent = `🔴 ${dayCount}日目 赤い月（朝まで ${formatSeconds(secondsLeft)}）たおした ${bloodMoon.kills}${bloodMoon.failed ? '・ほうび無し' : ''}${wText}`;
       } else if (isDay) {
-        timeDisplay.textContent = `☀️ ${dayCount}日目 昼（夜まで ${formatSeconds(secondsLeft)}）${isBloodMoonDay() ? ' ⚠️今夜は赤い月' : ''}`;
+        timeDisplay.textContent = `☀️ ${dayCount}日目 昼（夜まで ${formatSeconds(secondsLeft)}）${isBloodMoonDay() ? ' ⚠️今夜は赤い月' : ''}${wText}`;
       } else {
-        timeDisplay.textContent = `🌙 ${dayCount}日目 夜（朝まで ${formatSeconds(secondsLeft)}）`;
+        timeDisplay.textContent = `🌙 ${dayCount}日目 夜（朝まで ${formatSeconds(secondsLeft)}）${wText}`;
       }
     }
 
@@ -15913,8 +16677,12 @@
         updatePhysics(delta);
         updateMining(delta);
         updateMobs(delta);
+        updateRiding();
         updateParticles(delta);
         updateRaycast();
+        updateWeather(delta);
+        updateCircuits(delta);
+        updatePets(delta);
         updateAtmosphere(delta);
         updateBossTrigger();
         updateLairTrigger();
@@ -16124,7 +16892,7 @@
       ['🌙 地上の敵（夜に出る）', ['zombie', 'skeleton', 'creeper', 'spider', 'husk', 'stray', 'witch']],
       ['🕳️ 地下の敵', ['slime', 'bat', 'guardian']],
       ['🔥 異世界の敵', ['zombie_piglin', 'wither_skeleton', 'magma_cube', 'blaze', 'ghast']],
-      ['🐾 動物', ['pig', 'cow', 'chicken']],
+      ['🐾 動物', ['pig', 'cow', 'chicken', 'sheep', 'rabbit', 'fox', 'wolf', 'cat', 'horse']],
       ['🏘️ 村の人', ['villager']],
       ['🌌 天空の島の敵', ['enderman', 'sky_knight']],
       ['🕳️ 深淵の敵', ['lurker']],
@@ -16154,6 +16922,12 @@
       pig: { emoji: '🐷', where: '明るい草原', tip: '生肉を落とす（かまどで焼ける）。小麦を持つとついてくる' },
       cow: { emoji: '🐮', where: '明るい草原', tip: '生肉をたくさん落とす。小麦をあげた 2 匹から赤ちゃんが生まれる' },
       chicken: { emoji: '🐔', where: '明るい草原', tip: '羽根（矢の材料）を落とす' },
+      sheep: { emoji: '🐑', where: '草原', tip: 'たおすと羊毛を落とす（白・黒・ときどき色つき）。羊毛 3 + 木の板 3 で、色つきのベッドが作れる。白い羊毛は染料で色を変えられる' },
+      rabbit: { emoji: '🐰', where: '草原・雪原', tip: '人が近づくと逃げる。生肉を落とす' },
+      fox: { emoji: '🦊', where: '森・雪原', tip: 'すばしっこくて、人が近づくと逃げる。生肉を落とす' },
+      wolf: { emoji: '🐺', where: '森・雪原', tip: '骨をあげるとなかまになる（骨はスケルトンが落とす）。なかまのオオカミは、いっしょに敵と戦ってくれる。右クリックで すわる/ついてくる' },
+      horse: { emoji: '🐴', where: '草原', tip: '右クリックで乗れる（Shift でおりる）。歩くより 2 倍以上速く走れて、高くジャンプできる。一度乗ると自分の馬になって、遠くはなれても そばにもどってくる' },
+      cat: { emoji: '🐱', where: '草原', tip: '生の魚をあげるとなかまになる。ネコの近くでは、クリーパーが爆発せずに逃げていく' },
       sky_knight: { emoji: '🛡️', where: '天空の城の中', tip: '城を守る白いよろいの騎士。松明でも止まらず、見つけるとすぐにおそってくる。エメラルドを落とす' },
       enderman: { emoji: '🕴️', where: '天空の島', tip: 'とても背が高い。なぐるまでは おそってこないが、なぐると強い。ワープして逃げることがある。エンダーパール（投げるとワープできる）を落とす' },
       sky_dragon: { emoji: '🐲', tip: '最後のドラゴン。異世界のドラゴンと同じく「空から火の玉 → 地上であばれる」。柱 10 本の回復の結晶を先にこわそう。怒るとエンダーマンを呼ぶ。たおすと天空の剣と、帰りのゲート' },
@@ -16472,6 +17246,7 @@
         bloodMoon,
         villages: villageState.map(v => v.pop), // 村ごとに住んでいる人数（古いセーブには無い＝みんないる）
         rematch,             // 覚醒したボスをたおした記録（古いセーブには無い＝まだ）
+        pets: petRoster.map(({ id, type }) => ({ id, type })), // なかまにしたペット（古いセーブには無い＝いない）
         nether: nether ? packDim(nether) : pendingDimSaves[NETHER], // まだ行っていなければ null（読んだけれどまだ行っていなければ、そのまま書きもどす）
         abyss: abyss ? packDim(abyss) : pendingDimSaves[ABYSS], // 深淵（同じ）
         sky: sky ? packDim(sky) : pendingDimSaves[SKY],          // 天空の島（同じ）
@@ -16520,6 +17295,7 @@
       }
       updateXpUI();
       lairChestsLooted = data.lairChestsLooted || {};
+      petRoster = (Array.isArray(data.pets) ? data.pets : []).filter(e => e && MOB_DEFS[e.type] && MOB_DEFS[e.type].pet).map(e => ({ id: String(e.id), type: e.type, respawn: 0 }));
       stats = { ...defaultStats(), ...(data.stats || {}) };
       dayCount = data.dayCount || 1;
       treasure = data.treasure && Number.isFinite(data.treasure.x) ? data.treasure : null;
@@ -16898,6 +17674,9 @@
         startBloodMoon,
         endBloodMoon,
         updateAtmosphere,
+        updateCircuits, circuitScan, toggleSwitch, circuitDirty,
+        updateWeather, setWeather, chargeCreeper, weather,
+        mountHorse, dismountHorse, updateRiding, get riding() { return riding; }, usePetOn, tamePet, updatePets, findSpotNearPlayer, catScare, updatePet, get petRoster() { return petRoster; },
         updateSpawning,
         damagePlayer,
         desiredMobCount,
