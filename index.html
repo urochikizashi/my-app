@@ -7611,6 +7611,162 @@
     }
 
     /* --- Villagers (村人) --- */
+    /* --- 兵団の襲撃 (赤い月とは別) --- */
+    // 村に近づいて(VILLAGER_RANGE 以内)から 2〜4 分たつと、旗を立てた敵の部隊が村をおそう(昼でも夜でも。赤い月の夜は起きない)。
+    // 3 波(兵士 4→6→8 体＋最後に旗持ちの隊長)。兵士(`mob.raider`)は村の鐘をめざして行進し、村人をおそう(`raidVillagers`)。
+    // 兵士は燃えず、遠くても消えない。全員たおせば勝ち(お礼)。村人が全員いなくなるか、4 分たつと負け。
+    // 状態 `raid` はセーブしない(ページを読みこみ直すと、なかったことになる)。
+    const RAID_WAVES = [
+      { soldiers: ['zombie', 'zombie', 'zombie', 'spider'] },
+      { soldiers: ['zombie', 'zombie', 'husk', 'husk', 'spider', 'skeleton'] },
+      { soldiers: ['zombie', 'zombie', 'zombie', 'husk', 'husk', 'spider', 'skeleton', 'skeleton'], captain: true }
+    ];
+    const RAID_TIME_LIMIT = 240;
+    const raid = { active: false, village: -1, wave: 0, soldiers: [], banner: null, timer: 0, elapsed: 0, cooldown: 150, lostAtStart: 0, pop0: 0 };
+
+    function buildBanner() {
+      const g = new THREE.Group();
+      const pole = new THREE.Mesh(new THREE.BoxGeometry(0.2, 5, 0.2), new THREE.MeshLambertMaterial({ color: 0x3a2a18 }));
+      pole.position.y = 2.5;
+      const flag = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.0, 0.08), new THREE.MeshBasicMaterial({ color: 0xc41818 }));
+      flag.position.set(0.9, 4.3, 0);
+      const mark = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.1), new THREE.MeshBasicMaterial({ color: 0x111111 }));
+      mark.position.set(0.9, 4.3, 0.02);
+      g.add(pole, flag, mark);
+      return g;
+    }
+
+    function raidSpawnPoint(v) {
+      for (let attempt = 0; attempt < 40; attempt++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 26 + Math.random() * 6;
+        const x = Math.round(v.x + Math.cos(a) * r);
+        const z = Math.round(v.z + Math.sin(a) * r);
+        if (!isInsideWorld(x, z)) continue;
+        const y = findGroundY(x, z);
+        if (isWaterAt(x, y + 0.5, z)) continue;
+        return { x, y, z };
+      }
+      return null;
+    }
+
+    function spawnRaidWave() {
+      const wave = RAID_WAVES[raid.wave];
+      const v = villages[raid.village];
+      const spot = raid.spot;
+      const list = [...wave.soldiers];
+      if (wave.captain) list.push('zombie');
+      list.forEach((type, i) => {
+        let mob = null;
+        for (let tries = 0; tries < 8 && !mob; tries++) {
+          mob = spawnMobAt(type, spot.x + rand(-3, 3), spot.y, spot.z + rand(-3, 3), true);
+        }
+        if (!mob) return;
+        mob.raider = true;
+        mob.aggro = true;
+        mob.health = Math.round(mob.health * 1.3);
+        mob.tint = new THREE.Color(1.2, 0.85, 0.6);
+        setMobColor(mob, mob.tint);
+        if (wave.captain && i === list.length - 1) {
+          mob.raidCaptain = true;
+          mob.health *= 3;
+          mob.power *= 1.5;
+          mob.baseScale *= 1.4;
+          mob.radius *= 1.4;
+          mob.height *= 1.4;
+          mob.group.scale.setScalar(mob.baseScale);
+          const label = nameLabelSprite('🚩 兵団の隊長');
+          label.position.y = mob.def.height + 0.7;
+          mob.group.add(label);
+        }
+        raid.soldiers.push(mob);
+      });
+      showToast(`🚩 兵団の第 ${raid.wave + 1} 波！（${raid.soldiers.length} 体）旗の方から村にむかってくる`);
+    }
+
+    function startRaid(i) {
+      const v = villages[i];
+      const spot = raidSpawnPoint(v);
+      if (!spot) return false;
+      raid.active = true;
+      raid.village = i;
+      raid.wave = 0;
+      raid.soldiers = [];
+      raid.elapsed = 0;
+      raid.spot = spot;
+      raid.pop0 = villageState[i].pop;
+      raid.banner = buildBanner();
+      raid.banner.position.set(spot.x, spot.y, spot.z);
+      scene.add(raid.banner);
+      const dir = Math.abs(spot.x - v.x) > Math.abs(spot.z - v.z) ? (spot.x > v.x ? '東' : '西') : (spot.z > v.z ? '南' : '北');
+      showToast(`🚩 敵の兵団が村をおそいにきた！ 村の${dir}がわに旗が立った。村人を守ろう！`);
+      spawnRaidWave();
+      return true;
+    }
+
+    function endRaid(won, why) {
+      const i = raid.village;
+      raid.active = false;
+      if (raid.banner) {
+        scene.remove(raid.banner);
+        raid.banner = null;
+      }
+      raid.soldiers.forEach(m => { if (mobs.includes(m)) { m.raider = false; m.aggro = true; } });
+      raid.soldiers = [];
+      raid.cooldown = 150 + Math.random() * 150;
+      if (won) {
+        const lost = Math.max(0, raid.pop0 - (villageState[i] ? villageState[i].pop : 0));
+        const n = Math.max(2, 8 - lost * 2);
+        giveOrDrop('emerald', n);
+        giveOrDrop('bread', 3);
+        addXp(80);
+        stats.raidsWon = (stats.raidsWon || 0) + 1;
+        showToast(`🏆 兵団をたいじした！ 村人からお礼に 💚エメラルド×${n} 🍞×3${lost ? `（村人が ${lost} 人いなくなった…）` : ''}`);
+      } else {
+        showToast(`💥 ${why || '村がおそわれてしまった…'}（兵団は引きあげた）`);
+      }
+    }
+
+    function cancelRaid() {
+      if (raid.banner) scene.remove(raid.banner);
+      raid.banner = null;
+      raid.active = false;
+      raid.soldiers = [];
+    }
+
+    function updateRaid(delta) {
+      if (!raid.active) {
+        if (bloodMoon.active || !villages.length) return;
+        // 村の近くにいるあいだだけ、数える
+        const near = villages.findIndex((v, i) => villageState[i].pop > 0 && Math.hypot(camera.position.x - v.x, camera.position.z - v.z) < VILLAGER_RANGE);
+        if (near < 0) return;
+        raid.cooldown -= delta;
+        if (raid.cooldown <= 0) {
+          if (!startRaid(near)) raid.cooldown = 30;
+        }
+        return;
+      }
+      if (bloodMoon.active) {
+        endRaid(false, '赤い月がのぼって、兵団は去っていった');
+        return;
+      }
+      raid.elapsed += delta;
+      raid.soldiers = raid.soldiers.filter(m => mobs.includes(m));
+      if (villageState[raid.village].pop <= 0) {
+        endRaid(false, '村人がみんないなくなってしまった…');
+        return;
+      }
+      if (raid.elapsed > RAID_TIME_LIMIT) {
+        endRaid(false, '時間がかかりすぎて、村がだいぶおそわれてしまった');
+        return;
+      }
+      if (raid.soldiers.length === 0) {
+        raid.wave++;
+        if (raid.wave >= RAID_WAVES.length) endRaid(true);
+        else spawnRaidWave();
+      }
+    }
+
     // 村の近く（56 マス以内）に来ると、住んでいる人数（villageState[i].pop）だけ家の前に出てくる。
     // 遠くへ行くと消える（動物と同じ）。赤い月の夜は、敵が村人をねらう。
     // 赤い月の夜に村のそばに VILLAGE_DEFEND_SECONDS 秒いれば「守った」ことになって、朝にお礼がもらえる。
@@ -7645,7 +7801,11 @@
     }
 
     function updateVillages(delta) {
-      if (currentDim !== OVERWORLD) return;
+      if (currentDim !== OVERWORLD) {
+        if (raid.active) cancelRaid();
+        return;
+      }
+      updateRaid(delta);
       const px = camera.position.x;
       const pz = camera.position.z;
       // 赤い月の夜、村のそばにいた時間（守っている時間）
@@ -7716,7 +7876,7 @@
         mob.raidTimer = 0.6;
         const p = mob.group.position;
         let best = null;
-        let bestDist = Math.min(12, playerFlatDist - 1);
+        let bestDist = mob.raider ? 14 : Math.min(12, playerFlatDist - 1);
         mobs.forEach(v => {
           if (!v.def.villager) return;
           const d = Math.hypot(v.group.position.x - p.x, v.group.position.z - p.z);
@@ -7728,7 +7888,22 @@
         mob.raidTarget = best;
       }
       const v = mob.raidTarget;
-      if (!v || !mobs.includes(v)) return;
+      if (!v || !mobs.includes(v)) {
+        // 兵団の兵士は、村人が見えるまで村の鐘をめざして行進する（プレイヤーが近ければ、そちらをおそう）
+        if (mob.raider && raid.active && playerFlatDist > 7) {
+          const vil = villages[raid.village];
+          const bx = vil.x - mob.group.position.x;
+          const bz = vil.z - mob.group.position.z;
+          const bd = Math.hypot(bx, bz);
+          if (bd > 5) {
+            mob.moveX = (bx / bd) * mob.speed;
+            mob.moveZ = (bz / bd) * mob.speed;
+            mob.group.rotation.y = Math.atan2(bx, bz);
+            walkAnimation(mob, mob.speed / 3);
+          }
+        }
+        return;
+      }
       const dx = v.group.position.x - mob.group.position.x;
       const dz = v.group.position.z - mob.group.position.z;
       const d = Math.hypot(dx, dz);
@@ -8496,7 +8671,7 @@
         if (flatDist > 0.01) toPlayer.divideScalar(flatDist);
 
         // 明るい場所（朝の地上）にいる敵は、少しずつ燃えて消える
-        if (!mob.def.noBurn && !mob.elite && !isDarkAt(p.x, p.y, p.z) && Math.random() < delta * 0.3) {
+        if (!mob.def.noBurn && !mob.elite && !mob.raider && !isDarkAt(p.x, p.y, p.z) && Math.random() < delta * 0.3) {
           spawnParticles(center, 0xff8800, 16, 3);
           spawnParticles(center, 0x333333, 10, 2);
           removeMob(mob);
@@ -8507,7 +8682,7 @@
         mob.farTimer = dist > 12 && mob.aggro ? mob.farTimer + delta : 0;
         if (mob.def.passive) {
           if (dist > 60) removeMob(mob); // 遠くはなれた動物だけ消す
-        } else if (!mob.def.boss && !mob.elite && (dist > 64 || mob.farTimer > 45)) {
+        } else if (!mob.def.boss && !mob.elite && !mob.raider && (dist > 64 || mob.farTimer > 45)) {
           removeMob(mob);
           return;
         }
@@ -8748,7 +8923,7 @@
         } else if (mob.def.ai === 'boss') updateBoss(mob, delta, { dist, flatDist, toPlayer, playerCenter });
         else if (mob.def.ai === 'lairboss') updateLairBoss(mob, delta, { dist, flatDist, toPlayer, playerCenter });
         // 赤い月の夜は、近くの村人をおそう
-        if (bloodMoon.active && mob.bloodMoon && mob.def.ai === 'melee') raidVillagers(mob, delta, flatDist);
+        if (((bloodMoon.active && mob.bloodMoon) || mob.raider) && mob.def.ai === 'melee') raidVillagers(mob, delta, flatDist);
 
         moveMob(mob, delta);
       });
@@ -16076,7 +16251,7 @@
         caverns,
         ravines,
         isWaterAt,
-        spawnSurfaceMob, makeElite, maybeElite, onEliteDefeated,
+        spawnSurfaceMob, makeElite, maybeElite, onEliteDefeated, raid, startRaid, updateRaid, endRaid, villages, villageState,
         spawnUndergroundMob,
         spawnMob(type, x, y, z, size = 1) {
           const mob = createMob(type, x, y, z, size);
@@ -16100,7 +16275,7 @@
         updateSpawning,
         damagePlayer,
         desiredMobCount,
-        spawnSurfaceMob, makeElite, maybeElite, onEliteDefeated,
+        spawnSurfaceMob, makeElite, maybeElite, onEliteDefeated, raid, startRaid, updateRaid, endRaid, villages, villageState,
         ACHIEVEMENTS,
         checkAchievements,
         openCodex,
