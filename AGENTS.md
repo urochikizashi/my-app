@@ -140,6 +140,10 @@ Three.js を使った、ブラウザで動く 3D ボクセルゲーム(マイン
   `updateBossTrigger` / `updateLairTrigger` が `awakenBoss` で強くする(`AWAKEN_HEALTH` / `AWAKEN_POWER`。`mob.awakened` / `mob.awakenPower`)。
   たおすと `onAwakenedBossDefeated`(ほうびは `REMATCH_REWARDS`。記録は `stats.bossRecords['awakened_' + 種類]`)。どれをたおしたかは `rematch.defeated`(セーブは `rematch`)。
   伝説の本の力(吸血 `life_steal`・雷撃 `thunder`・俊足 `swiftness`・拡散 `multishot`)は `ENCHANTS` の `special: true`。エンチャント台には出さない。
+- **氷の女王**(2026-12-05)。雪原の地下の氷の城(`buildIceCastle`。`undergroundSites` に `kind: 'ice_castle'`)のすみかボス(`LAIRS.ice_queen`)。
+  置き場所は `ensureLairs` の中でさがす(乱数は `generateCaverns` が借りた別のもの。前からのワールドの他の場所はずれない)。動きは `updateIceQueen`。
+  **床をこおらせる**と `player.iceTimer` が入り、`updatePhysics` がつるつるすべる動きに切りかえる(氷の城の中だけ。`lairAt` から出ると 0)。女王も `mob.iceSkate` のあいだすべって突進。
+  ストレイを `summonLairMinions` で呼ぶ(形態ごとの数は `ICE_FREEZE`)。第 2 形態から氷柱の雨(`rainAttack`)。
 - **ボスの変身**(2026-10-24)。`BOSS_FORMS`(種類ごとの色・形態の名前・説明)。`updateBossForm` を `updateMobs` がボスの AI の前に呼び、
   体力 66% で第 2 形態、33% で最終形態(`enterBossForm`。`mob.form`)。変身中(`transformTimer`)は `hitMob` がダメージを止め、`formFloor` より下がらない。
   前の「体力半分で怒る」は第 2 形態にまとめた(`mob.enraged` は第 2 形態で true)。新しい技: ゴーレムの突進 `mob.charge`(`updateGolemCharge`)・
@@ -185,6 +189,7 @@ Three.js を使った、ブラウザで動く 3D ボクセルゲーム(マイン
 
 ## 現在地 (2026-12-05 時点)
 
+- **氷の女王(2026-12-05)**。雪原の地下の氷の城のボス(体力 800・3 形態)。床をこおらせてすべらせ、ストレイを呼ぶ。ヘッドレスで、目を覚ます・すべる・形態変身・ストレイ召喚・撃破までは確認。**強さ・すべり心地は遊んで確かめていない**。覚醒した再戦(`REMATCH_REWARDS`)は未対応(次の候補)
 - **覚醒した天空の王(2026-12-05)**。ドラゴンをたおしたあと、玉座の間に入ると金色の王が目を覚まし、覚醒した騎士を呼ぶ。**構文チェックのみ。ブラウザでは未確認(強さも)**
 
 | ブランチ | 状態 |
