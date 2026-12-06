@@ -2771,6 +2771,12 @@
     });
 
     // 砂漠の神殿のワナ: 床のワナはふつうの砂の床とほとんど同じ色（よく見るとちょっとだけ ちがう）
+    textures.railTie = createPixelTexture(ctx => {
+      speckle(ctx, '#6a4a2a', ['#5a3c20', '#7a5632'], 40);
+    });
+    textures.railIron = createPixelTexture(ctx => {
+      speckle(ctx, '#b4b8bc', ['#c8ccd0', '#9a9ea4'], 30);
+    });
     textures.trapFloor = createPixelTexture(ctx => {
       speckle(ctx, '#d6c98a', ['#e4d89c', '#c4b678'], 40);
       ctx.fillStyle = '#c0b274';
@@ -2835,7 +2841,7 @@
       ...BED_COLORS.flatMap(c => [`bedTop_${c.key}`, `bedSide_${c.key}`]),
       'switchOff', 'switchOn', 'wireOff', 'wireOn', 'rlampOff', 'rlampOn',
       'pistonTop0', 'pistonTop1', 'pistonTop2', 'pistonTop3', 'pistonSide', 'pistonSideExt', 'pistonHead',
-      ...GLASS_COLORS.map(c => `glass_${c.key}`), 'fenceWood'
+      ...GLASS_COLORS.map(c => `glass_${c.key}`), 'fenceWood', 'railTie', 'railIron'
     ];
     const ATLAS_COLS = 8;
     const ATLAS_ROWS = Math.ceil(ATLAS_TILES.length / ATLAS_COLS);
@@ -3014,6 +3020,37 @@
     GLASS_COLORS.forEach((c, i) => {
       BLOCKS[GLASS_BASE + i] = { name: `${c.name}いガラス`, tiles: same(`glass_${c.key}`), tier: 0, drop: `${c.key}_glass`, seeThrough: true, render: 'glass', map: c.color };
     });
+    // レール(2026-12-06): 137 まっすぐ(東西) / 138 まっすぐ(南北) / 139〜142 曲がり。見た目だけがちがう。
+    // 置いたり壊したりすると、まわりのレールと つながるように形が変わる(railChanged)。通り抜けられる(solid: false)
+    const RAIL_X = 137;
+    const RAIL_Z = 138;
+    const RAIL_CURVE = 139; // 139: 東+南, 140: 東+北, 141: 西+南, 142: 西+北
+    const RAIL_CURVES = [[1, 1], [1, -1], [-1, 1], [-1, -1]]; // [x の向き, z の向き]
+    const railTieBox = (x0, z0, x1, z1) => [x0, -0.5, z0, x1, -0.44, z1, tile('railTie')];
+    const railIronBox = (x0, z0, x1, z1) => [x0, -0.44, z0, x1, -0.38, z1, tile('railIron')];
+    // dx, dz: 腕ののびる向き(0 はのびない)。まん中(0)から ふち(±0.5)まで
+    const railArm = (dx, dz) => {
+      if (dx) {
+        const a = Math.min(0, 0.5 * dx);
+        const b = Math.max(0, 0.5 * dx);
+        return [railTieBox(a + (dx > 0 ? 0.12 : 0.04), -0.4, a + (dx > 0 ? 0.2 : 0.12), 0.4), railTieBox(a + (dx > 0 ? 0.32 : 0.24), -0.4, a + (dx > 0 ? 0.4 : 0.32), 0.4),
+          railIronBox(a, -0.28, b, -0.2), railIronBox(a, 0.2, b, 0.28)];
+      }
+      const a = Math.min(0, 0.5 * dz);
+      const b = Math.max(0, 0.5 * dz);
+      return [railTieBox(-0.4, a + (dz > 0 ? 0.12 : 0.04), 0.4, a + (dz > 0 ? 0.2 : 0.12)), railTieBox(-0.4, a + (dz > 0 ? 0.32 : 0.24), 0.4, a + (dz > 0 ? 0.4 : 0.32)),
+        railIronBox(-0.28, a, -0.2, b), railIronBox(0.2, a, 0.28, b)];
+    };
+    const railBoxes = shape => {
+      if (shape === RAIL_X) return [...railArm(1, 0), ...railArm(-1, 0)];
+      if (shape === RAIL_Z) return [...railArm(0, 1), ...railArm(0, -1)];
+      const [cx, cz] = RAIL_CURVES[shape - RAIL_CURVE];
+      return [...railArm(cx, 0), ...railArm(0, cz), railTieBox(-0.3, -0.3, 0.3, 0.3)];
+    };
+    for (let id = RAIL_X; id <= RAIL_CURVE + 3; id++) {
+      BLOCKS[id] = { name: 'レール', tiles: same('railIron'), tier: 0, drop: 'rail', boxes: railBoxes(id), seeThrough: true, solid: false, rail: true, map: '#8a8a90' };
+    }
+    const isRailId = id => id >= RAIL_X && id <= RAIL_CURVE + 3;
     const GRASS = 1;
     const DIRT = 2;
     const STONE = 3;
@@ -3433,7 +3470,7 @@
           const n = neighborForMesh(x + f.dir[0], y + f.dir[1], z + f.dir[2]);
           if (n !== 0 && !BLOCKS[n].seeThrough) continue;
         }
-        addFace(buf, x, y, z, { dir: f.dir, corners: f.c, shade: f.shade }, def.tiles[f.side]);
+        addFace(buf, x, y, z, { dir: f.dir, corners: f.c, shade: f.shade }, b[6] !== undefined ? b[6] : def.tiles[f.side]); // b[6]: この箱だけの絵
       }
     }
 
@@ -3653,6 +3690,7 @@
       markDirty(x, z);
       markMapDirty(x, z);
       if ((id >= 105 && id <= 119) || id === 34 || id === 35) markCircuit(x, y, z); // 回路の部品(と、ドア)が置かれた
+      if (isRailId(id)) railChanged(x, y, z);
 
       if (playSoundFlag) playSound('place');
       activateFluid(x, y, z);
@@ -3676,6 +3714,7 @@
       else markDirty(x, z);
       markMapDirty(x, z);
       if (id >= 105 && id <= 119) markCircuit(x, y, z); // 回路の部品がこわされた
+      if (isRailId(id)) railChanged(x, y, z);
 
       // 水の中の海草や昆布は、こわすとそこが水にもどる
       if (BLOCKS[id].waterlogged) {
@@ -6861,6 +6900,7 @@
       player.regenBuffTimer = 0;
       player.poisonTimer = 0;
       player.burnTimer = 0;
+      if (ridingCart) dismountCart(true);
       abortRush(false); // ボスラッシュの途中で倒されたら、さいしょから
       // ボス戦の途中で倒されたら、ボスは眠りにもどる（また部屋に入ると目覚める）
       if (boss) {
@@ -11553,6 +11593,250 @@
 
 
 
+
+    /* --- Rails & Minecarts (レールとトロッコ) --- */
+    // レールは、まわりのレールにつながるように形が自動で変わる(railChanged)。となり(東西南北)に、同じ高さ・1 つ上・1 つ下のレールがあるとつながる。
+    // トロッコ: 右クリックで置く(レールの上)・乗る。左クリックで拾う。Shift でおりる。
+    //   乗っているあいだ W/S で走り出す(見ている向きが、レールの向きと同じ側へ進む)。何も押さないと少しずつ止まる。
+    //   のぼりは遅く、くだりは速くなる。曲がり角はレールにそって曲がり、レールがとぎれたところで止まる。
+    //   トロッコはセーブしない(世界を読みこみ直すと、乗り物は持ち物にもどる代わりに消える。拾って持ち歩こう)。
+    const RAIL_MAX_SPEED = 10;
+    const RAIL_ACCEL = 14;
+    const RAIL_FRICTION = 4;
+    const minecarts = [];   // { mesh, x, y, z (足もと=レールの上の面), dx, dz (向き), speed }
+    let ridingCart = null;
+    const cartMaterial = new THREE.MeshLambertMaterial({ color: 0x8a909a });
+    const cartDarkMaterial = new THREE.MeshLambertMaterial({ color: 0x5a5e66 });
+
+    // x,z のとなりで、つながれるレール(同じ高さ・1 つ上・1 つ下)の高さのずれ。無ければ null
+    function railNeighborDy(x, y, z) {
+      for (const dy of [0, 1, -1]) if (BLOCKS[getBlock(x, y + dy, z)] && BLOCKS[getBlock(x, y + dy, z)].rail) return dy;
+      return null;
+    }
+
+    function railShapeAt(x, y, z) {
+      const px = railNeighborDy(x + 1, y, z) !== null;
+      const mx = railNeighborDy(x - 1, y, z) !== null;
+      const pz = railNeighborDy(x, y, z + 1) !== null;
+      const mz = railNeighborDy(x, y, z - 1) !== null;
+      if (px && mx) return RAIL_X;
+      if (pz && mz) return RAIL_Z;
+      if ((px || mx) && (pz || mz)) {
+        const cx = px ? 1 : -1;
+        const cz = pz ? 1 : -1;
+        return RAIL_CURVE + RAIL_CURVES.findIndex(c => c[0] === cx && c[1] === cz);
+      }
+      if (px || mx) return RAIL_X;
+      if (pz || mz) return RAIL_Z;
+      return getBlock(x, y, z) || RAIL_X;
+    }
+
+    // レールが置かれた・こわされた: そのレールと、まわりのレールの形を つなぎなおす
+    function railChanged(x, y, z) {
+      for (const [ox, oy, oz] of [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [1, -1, 0], [-1, -1, 0], [0, -1, 1], [0, -1, -1], [1, 1, 0], [-1, 1, 0], [0, 1, 1], [0, 1, -1]]) {
+        const bx = x + ox;
+        const by = y + oy;
+        const bz = z + oz;
+        if (!isRailId(getBlock(bx, by, bz))) continue;
+        const shape = railShapeAt(bx, by, bz);
+        if (shape !== getBlock(bx, by, bz)) replaceBlock(bx, by, bz, shape);
+      }
+    }
+
+    function buildCartMesh() {
+      const g = new THREE.Group();
+      const add = (size, pos, mat) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(size[0], size[1], size[2]), mat);
+        m.position.set(pos[0], pos[1], pos[2]);
+        m.castShadow = true;
+        g.add(m);
+      };
+      add([0.8, 0.08, 1.0], [0, 0.18, 0], cartDarkMaterial);       // 底
+      add([0.8, 0.4, 0.08], [0, 0.4, 0.46], cartMaterial);          // 前
+      add([0.8, 0.4, 0.08], [0, 0.4, -0.46], cartMaterial);         // 後ろ
+      add([0.08, 0.4, 1.0], [0.36, 0.4, 0], cartMaterial);          // 横
+      add([0.08, 0.4, 1.0], [-0.36, 0.4, 0], cartMaterial);
+      return g;
+    }
+
+    // レールの上のマス(x, y, z)にトロッコを置く(つかえなければ null)
+    // cx,cz,by: いまの「出発のマス」(by はレールのブロックの高さ)。dx,dz: 進む向き。dy: そのさきのレールの高さのずれ(-1,0,1)。
+    // t: 出発のマスの中心から、つぎのマスの中心までの 0〜1。x,y,z は絵の位置(syncCart が計算する)
+    function placeMinecartAt(x, y, z) {
+      if (!BLOCKS[getBlock(x, y, z)] || !BLOCKS[getBlock(x, y, z)].rail) return null;
+      if (minecarts.some(c => c.cx === x && c.cz === z && c.by === y && c.t === 0)) return null;
+      const mesh = buildCartMesh();
+      scene.add(mesh);
+      const shape = getBlock(x, y, z);
+      const cart = { mesh, cx: x, cz: z, by: y, dx: 1, dz: 0, dy: 0, t: 0, speed: 0, x, y: y - 0.38, z };
+      if (shape === RAIL_Z) { cart.dx = 0; cart.dz = 1; }
+      else if (shape >= RAIL_CURVE) { cart.dx = RAIL_CURVES[shape - RAIL_CURVE][0]; cart.dz = 0; }
+      minecarts.push(cart);
+      syncCart(cart);
+      return cart;
+    }
+
+    function syncCart(cart) {
+      cart.x = cart.cx + cart.dx * cart.t;
+      cart.z = cart.cz + cart.dz * cart.t;
+      cart.y = cart.by + cart.dy * cart.t - 0.38;
+      cart.mesh.position.set(cart.x, cart.y, cart.z);
+      cart.mesh.rotation.order = 'YXZ';
+      cart.mesh.rotation.y = Math.atan2(cart.dx, cart.dz);
+      cart.mesh.rotation.x = -Math.atan(cart.dy); // のぼりは前が上がる
+    }
+
+    function placeMinecart() {
+      const t = targetBlock;
+      if (!t || !BLOCKS[t.id].rail) return showToast('🛒 トロッコは、レールの上に置いてね');
+      const cart = placeMinecartAt(t.x, t.y, t.z);
+      if (!cart) return;
+      consumeHeldItem();
+      playSound('place');
+      showToast('🛒 トロッコを置いた！ 右クリックで乗る（W / S で走る・Shift でおりる）');
+    }
+
+    // 見ているトロッコ(手の届く所)
+    function cartAtCrosshair() {
+      if (!minecarts.length) return null;
+      camera.getWorldDirection(lookDirection);
+      let best = null;
+      minecarts.forEach(c => {
+        if (c === ridingCart) return;
+        const to = new THREE.Vector3(c.x - camera.position.x, c.y + 0.35 - camera.position.y, c.z - camera.position.z);
+        const along = to.dot(lookDirection);
+        if (along < 0 || along > REACH) return;
+        const off = to.clone().addScaledVector(lookDirection, -along).length();
+        if (off > 0.75) return;
+        if (targetBlock && targetBlock.distance < along - 0.8 && !BLOCKS[targetBlock.id].rail) return; // ブロックの向こう
+        if (!best || along < best.along) best = { cart: c, along };
+      });
+      return best ? best.cart : null;
+    }
+
+    function mountCart(cart) {
+      if (ridingCart) return;
+      ridingCart = cart;
+      cart.speed = 0;
+      player.velocity.set(0, 0, 0);
+      player.fallFrom = cart.y;
+      playSound('place');
+      showToast('🛒 トロッコに乗った！ W / S で走る・Shift でおりる');
+    }
+
+    function dismountCart(silent) {
+      const cart = ridingCart;
+      if (!cart) return;
+      ridingCart = null;
+      cart.speed = 0;
+      // 横のあいている所へ(なければ上)
+      const spots = [[1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4], [0, 0]];
+      const feetY = cart.y + 0.4;
+      const spot = spots.find(([ox, oz]) => !collidesBox(cart.x + ox, feetY, cart.z + oz, player.radius, player.bodyHeight)) || [0, 0];
+      camera.position.set(cart.x + spot[0], feetY + player.eye, cart.z + spot[1]);
+      player.velocity.set(0, 0, 0);
+      player.fallFrom = feetY;
+      if (!silent) showToast('🛒 トロッコからおりた');
+    }
+
+    function pickUpCart(cart) {
+      const i = minecarts.indexOf(cart);
+      if (i < 0) return;
+      if (cart === ridingCart) dismountCart(true);
+      scene.remove(cart.mesh);
+      minecarts.splice(i, 1);
+      giveOrDrop('minecart', 1);
+      playSound('place');
+    }
+
+    // 中心についたときに、つぎに進む向きをえらぶ(まっすぐ → 左 → 右)。進めなければ false
+    function chooseCartDirection(cart) {
+      for (const [ax, az] of [[cart.dx, cart.dz], [-cart.dz, cart.dx], [cart.dz, -cart.dx]]) {
+        const dy = railNeighborDy(cart.cx + ax, cart.by, cart.cz + az);
+        if (dy !== null) {
+          cart.dx = ax; cart.dz = az; cart.dy = dy;
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // いまの向きの反対へ(まん中のどこにいても、同じ場所から反対向きに進める)
+    function reverseCart(cart) {
+      cart.cx += cart.dx; cart.cz += cart.dz; cart.by += cart.dy;
+      cart.dx = -cart.dx; cart.dz = -cart.dz; cart.dy = -cart.dy;
+      cart.t = 1 - cart.t;
+    }
+
+    // dist マスぶん進む。行きどまりなら、そこで止まる
+    function moveCart(cart, dist) {
+      let guard = 0;
+      while (dist > 1e-6 && guard++ < 60) {
+        if (cart.t <= 1e-6) {
+          cart.t = 0;
+          if (!chooseCartDirection(cart)) { cart.speed = 0; return; }
+        }
+        const step = Math.min(dist, 1 - cart.t);
+        cart.t += step;
+        dist -= step;
+        if (cart.t >= 1 - 1e-6) { // つぎのマスの中心についた
+          cart.cx += cart.dx; cart.cz += cart.dz; cart.by += cart.dy;
+          cart.t = 0;
+          cart.dy = 0;
+          if (!chooseCartDirection(cart)) { cart.speed = 0; return; }
+        }
+      }
+    }
+
+    // 乗っているときの 1 コマ。W/S で走り、何も押さないと止まる
+    function updateCartRide(delta) {
+      const cart = ridingCart;
+      if (!cart || !minecarts.includes(cart) || player.health <= 0) { ridingCart = null; return; }
+      if (cart.t === 0 && !(BLOCKS[getBlock(cart.cx, cart.by, cart.cz)] || {}).rail) cart.speed = 0; // 足もとのレールがこわされた
+      camera.getWorldDirection(lookDirection);
+      // 走っているあいだは、W = いまの向きにすすむ・S = ブレーキ(そのまま押すと後ろへ)。
+      // 止まっているときは、見ている向きがレールの向きと同じ側なら W で前、反対側なら W で後ろへ
+      const forwardSign = cart.speed > 0.2 || lookDirection.x * cart.dx + lookDirection.z * cart.dz >= -0.1 ? 1 : -1;
+      let target = 0;
+      if (keys.forward) target = forwardSign;
+      if (keys.backward) target = -forwardSign;
+      if (target !== 0) {
+        cart.speed = THREE.MathUtils.clamp(cart.speed + target * RAIL_ACCEL * delta, -RAIL_MAX_SPEED, RAIL_MAX_SPEED);
+      } else if (cart.speed !== 0) {
+        const f = RAIL_FRICTION * delta;
+        cart.speed = Math.abs(cart.speed) <= f ? 0 : cart.speed - Math.sign(cart.speed) * f;
+      }
+      if (cart.speed < 0) { // 後ろへ進むときは、向きをひっくりかえして正の速さにする
+        reverseCart(cart);
+        cart.speed = -cart.speed;
+      }
+      // のぼりは遅く、くだりは速く
+      const scale = cart.dy > 0 ? 0.6 : cart.dy < 0 ? 1.25 : 1;
+      moveCart(cart, cart.speed * scale * delta);
+      syncCart(cart);
+      // プレイヤーを、トロッコの中に
+      camera.position.set(cart.x, cart.y + 0.3 + player.eye, cart.z);
+      player.velocity.set(0, 0, 0);
+      player.fallFrom = cart.y;
+      player.onGround = true;
+      if (cart.speed > 1) player.loud = Math.max(player.loud || 0, 0.2);
+    }
+
+    // 乗っていないトロッコは動かない(置いた場所にとまっている)。足もとのレールがこわされたら、下に落ちる
+    function updateMinecarts(delta) {
+      minecarts.forEach(cart => {
+        if (cart === ridingCart || cart.t !== 0) return;
+        if ((BLOCKS[getBlock(cart.cx, cart.by, cart.cz)] || {}).rail) return;
+        cart.by -= 1; // 1 マスずつ落ちる(下にレールがあればそこにのる)
+        if (isSolid(cart.cx, cart.by, cart.cz) || cart.by < BEDROCK_Y) {
+          pickUpCart(cart);
+          return;
+        }
+        cart.dy = 0;
+        syncCart(cart);
+      });
+    }
+
     /* --- Compass (羅針盤) --- */
     // 持ち物（ホットバーかカバン）に羅針盤があると、右上に「いま向いている方角」と「目的地を指す矢印と、きょり」が出る。
     // 北は地図の上（-Z）、東は右（+X）。右クリックで目的地をつぎへ。しゃがみ（Shift）+ 右クリックで、いまの場所を「📍 目印」（拠点）にする。
@@ -12382,6 +12666,9 @@
       const item = held ? ITEMS[held.id] : null;
       const t = targetBlock;
 
+      // トロッコを右クリック: 乗る
+      const cartHit = cartAtCrosshair();
+      if (cartHit && !ridingCart) return mountCart(cartHit);
       // 村人を右クリック: 交換の画面
       const person = checkMobHit();
       if (person && person.mob.def.villager && person.distance < REACH) return openTrade(person.mob);
@@ -12419,6 +12706,7 @@
       }
       if (item.kind === 'tmap') return readTreasureMap();
       if (item.kind === 'compass') return useCompass();
+      if (item.kind === 'minecart') return placeMinecart();
       if (item.kind === 'pearl') return throwPearl();
 
       // 小麦を持って動物を右クリックすると、えさをあげられる
@@ -12539,6 +12827,8 @@
         // 左クリック: 火の玉を打ち返す or 敵への攻撃 or ブロックを掘りはじめる（押しているあいだ掘り続ける）
         swingHand();
         if (tryReflectFireball()) return;
+        const cartHit = cartAtCrosshair();
+        if (cartHit) return pickUpCart(cartHit);
         const hit = checkMobHit();
         if (hit && hit.mob.tamed) return; // なかまはなぐらない
         if (hit) {
@@ -12603,6 +12893,7 @@
         case 'ShiftRight':
           keys.sneak = true;
           if (riding) dismountHorse();
+          if (ridingCart) dismountCart();
           break;
         case 'Space':
           if (IS_CREATIVE && !e.repeat) { // クリエイティブ: スペースを 2 回すばやく押すと、空を飛ぶ/やめる
@@ -12898,6 +13189,8 @@
       king: { name: '天空王のそろい', desc: '空中でもう 1 回ジャンプできる（2 段ジャンプ）' }
     };
     ITEMS.glider = { name: 'グライダー（つばさ）', kind: 'wings', color: '#e8f0ff', emoji: '🪽', stack: 1 };
+    ITEMS.rail = { name: 'レール', kind: 'block', block: RAIL_X, color: '#a8aab0', emoji: '🛤️' };
+    ITEMS.minecart = { name: 'トロッコ', kind: 'minecart', color: '#9aa0aa', emoji: '🛒', stack: 1 };
     ITEMS.compass = { name: '羅針盤', kind: 'compass', color: '#c8b070', emoji: '🧭', stack: 1 };
     ITEMS.magic_wand = { name: '魔法の杖', kind: 'wand', color: '#c08aff', emoji: '🪄', stack: 1, durability: 400 };
     ITEMS.planks_stairs = { name: '木の階段', kind: 'block', block: STAIR_BASE, stairItem: true, color: '#b8894f', emoji: '🪜' };
@@ -13268,6 +13561,8 @@
       // 羊毛は染料で色を変えられる(白い羊毛 + 染料)
       ...['red', 'yellow', 'blue', 'green', 'black'].map(k => shapeless(`wool_${k}`, 1, ['wool_white', `${k}_dye`])),
       shaped('glider', 1, ['FKF', 'FXF', 'F.F'], { F: 'feather', K: 'stick', X: 'string' }),
+      shaped('rail', 12, ['I.I', 'IKI', 'I.I'], { I: 'iron', K: 'stick' }),
+      shaped('minecart', 1, ['I.I', 'III'], { I: 'iron' }),
       shaped('compass', 1, ['.I.', 'IGI', '.I.'], { I: 'iron', G: 'gold' }),
       shaped('magic_wand', 1, ['..D', '.K.', 'K..'], { D: 'diamond', K: 'stick' }),
       shaped('planks_stairs', 4, ['P..', 'PP.', 'PPP'], { P: 'planks' }),
@@ -14071,7 +14366,7 @@
         if (k === 'sword' || k === 'bow' || def.trident) return 'weapon';
         if (k === 'armor') return 'armor';
         if (k === 'food' || k === 'potion' || k === 'seeds') return 'food';
-        if (k === 'pickaxe' || k === 'hoe' || k === 'bucket' || k === 'shield' || k === 'wings' || k === 'wand' || k === 'igniter' || k === 'bag' || k === 'tmap' || k === 'compass') return 'tool';
+        if (k === 'pickaxe' || k === 'hoe' || k === 'bucket' || k === 'shield' || k === 'wings' || k === 'wand' || k === 'igniter' || k === 'bag' || k === 'tmap' || k === 'compass' || k === 'minecart') return 'tool';
         return 'other';
       };
       const CREATIVE_TABS = [['all', 'ぜんぶ'], ['block', '🧱 ブロック'], ['tool', '⛏️ 道具'], ['weapon', '⚔️ 武器'], ['armor', '🛡️ 防具'], ['food', '🍖 食べ物'], ['other', '✨ ざいりょう']];
@@ -15076,6 +15371,7 @@
       torchGroup.clear();
       droppedItems.forEach(item => scene.remove(item.mesh));
       [...mobs].forEach(removeMob);
+      [...minecarts].forEach(pickUpCart); // トロッコは世界といっしょに動かせないので、持ち物にもどす
       [...arrows].forEach(a => scene.remove(a.mesh));
       arrows.length = 0;
       [...playerArrows].forEach(a => scene.remove(a.mesh));
@@ -16879,6 +17175,7 @@
 
     function updatePhysics(delta) {
       if (player.health <= 0) return;
+      if (ridingCart) { updateCartRide(delta); return; } // トロッコに乗っているあいだは、レールにそって動く
 
       // ブロックに埋まっていたら（セーブ位置など）、空いている高さまで上に押し出す
       for (let i = 0; i < 90 && playerCollides(); i++) {
@@ -17461,6 +17758,7 @@
         updateMining(delta);
         updateMobs(delta);
         updateRiding();
+        updateMinecarts(delta);
         updateParticles(delta);
         updateRaycast();
         updateWeather(delta);
@@ -17896,7 +18194,7 @@
       ['🔩 材料', def => def.kind === 'material'],
       ['🍖 食べ物', def => def.kind === 'food'],
       ['⚔️ 武器と防具', def => def.kind === 'sword' || def.kind === 'armor' || def.kind === 'wand' || def.kind === 'wings'],
-      ['🧰 道具', def => ['pickaxe', 'hoe', 'bow', 'shield', 'bucket', 'bag', 'igniter', 'bottle', 'seeds', 'book', 'eye', 'pearl', 'tmap', 'compass'].includes(def.kind)],
+      ['🧰 道具', def => ['pickaxe', 'hoe', 'bow', 'shield', 'bucket', 'bag', 'igniter', 'bottle', 'seeds', 'book', 'eye', 'pearl', 'tmap', 'compass', 'minecart'].includes(def.kind)],
       ['🧪 ポーション', def => def.kind === 'potion']
     ];
     function renderItemsTab() {
@@ -18387,6 +18685,7 @@
         get sitesFoundNow() { return sitesFound; },
         get spawnPoint() { return spawnPoint; },
         get boss() { return boss; },
+        minecarts, placeMinecartAt, mountCart, dismountCart, updateMinecarts, updateCartRide, get ridingCart() { return ridingCart; }, RAIL_X, RAIL_Z, RAIL_CURVE, railChanged, cartAtCrosshair, pickUpCart,
         useCompass, updateCompass, compassTargetNow, hasCompass,
         get rushArena() { return rushArena; }, get rushRun() { return rushRun; }, RUSH_ORDER, openRushArena, updateRush, planRushArena, rushInside, useGateway,
         get bossesDefeated() { return bossesDefeated; },
