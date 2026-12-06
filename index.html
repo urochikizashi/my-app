@@ -843,6 +843,74 @@
     }
 
     /* ワールドをえらぶ画面（いくつものワールドを並べてセーブできる） */
+    /* タイトル画面(2026-12-06) */
+    #title-screen {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: safe center;
+      overflow-y: auto;
+      padding: 16px;
+      color: #fff;
+      background:
+        linear-gradient(180deg, #4f97e4 0%, #9fd0f7 52%, #7ab83a 52%, #5d9a2c 58%, #7a5532 58%, #4d321c 100%);
+    }
+    #title-screen[hidden] { display: none; }
+    #title-screen::before {
+      content: '';
+      position: absolute;
+      inset: 0 0 48% 0;
+      background:
+        repeating-linear-gradient(90deg, transparent 0 170px, rgba(255,255,255,0.9) 170px 260px, transparent 260px 420px) 0 12% / 420px 34px repeat-x,
+        repeating-linear-gradient(90deg, transparent 0 60px, rgba(255,255,255,0.75) 60px 170px, transparent 170px 330px) 0 48% / 330px 28px repeat-x;
+      animation: titleClouds 60s linear infinite;
+      pointer-events: none;
+    }
+    @keyframes titleClouds { to { background-position: -420px 12%, -330px 48%; } }
+    #title-screen > * { position: relative; }
+    .title-logo {
+      font: 900 clamp(36px, 9vw, 84px) 'Courier New', monospace;
+      letter-spacing: 6px;
+      color: #cfcfcf;
+      -webkit-text-stroke: 3px #2a2a2a;
+      text-shadow: 4px 4px 0 #555, 8px 8px 0 #222;
+      margin: 8px 0 0;
+    }
+    .title-sub { font-size: 20px; letter-spacing: 8px; color: #fff; text-shadow: 2px 2px 0 #333; margin-bottom: 4px; }
+    .title-splash {
+      color: #ffee33;
+      font-weight: bold;
+      text-shadow: 2px 2px 0 #3a3a00;
+      transform: rotate(-4deg);
+      margin: 6px 0 16px;
+      animation: splashPulse 1s ease-in-out infinite alternate;
+    }
+    @keyframes splashPulse { to { transform: rotate(-4deg) scale(1.12); } }
+    .title-panel { width: min(440px, 94vw); display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+    .title-panel.wide { width: min(560px, 94vw); background: rgba(0,0,0,0.55); padding: 14px 16px; border: 3px solid #000; }
+    .title-btn {
+      padding: 11px 12px;
+      background: #8b8b8b;
+      border: 3px solid #000;
+      box-shadow: inset -3px -3px 0 #555, inset 3px 3px 0 #c4c4c4;
+      color: #fff;
+      font: bold 18px sans-serif;
+      text-shadow: 2px 2px 0 #333;
+      cursor: pointer;
+    }
+    .title-btn:hover { background: #6f86d6; }
+    .title-btn.on { background: #4a9a3a; box-shadow: inset -3px -3px 0 #2a6a22, inset 3px 3px 0 #8ad87a; }
+    .title-btn.danger.on { background: #b02a2a; box-shadow: inset -3px -3px 0 #701010, inset 3px 3px 0 #e88; }
+    .title-row { display: flex; gap: 6px; }
+    .title-row > .title-btn { flex: 1; font-size: 15px; padding: 9px 4px; }
+    .title-label { margin-top: 8px; font-weight: bold; text-shadow: 1px 1px 0 #000; }
+    .title-note { font-size: 13px; color: #ddd; min-height: 2.6em; }
+    .title-info { text-align: center; font-size: 14px; margin-bottom: 8px; text-shadow: 1px 1px 0 #000; }
+    #title-screen input, #title-screen select { padding: 8px; font-size: 16px; border: 3px solid #000; background: #222; color: #fff; }
+    .title-foot { margin-top: 18px; font-size: 12px; text-shadow: 1px 1px 0 #000; }
     #worlds-screen {
       position: absolute;
       inset: 0;
@@ -1183,6 +1251,7 @@
       <button class="btn-sub" id="save-btn">💾 セーブ</button>
       <button class="btn-sub" id="new-world-btn">🌍 ワールドをえらぶ</button>
       <button class="btn-sub" id="codex-btn">📖 実績と図鑑</button>
+      <button class="btn-sub" id="title-btn">🏠 タイトルへ</button>
     </div>
     <div id="save-status">🌍 ワールドを作っています…（少し時間がかかります）</div>
   </div>
@@ -1272,6 +1341,9 @@
     </div>
     <div id="cursor-item" hidden></div>
   </div>
+
+  <!-- タイトル画面（ゲームを開いたとき。一時停止画面の「タイトルへ」でも出る） -->
+  <div id="title-screen" hidden></div>
 
   <!-- ワールドをえらぶ画面（ゲームを開いたときと、一時停止画面のボタン） -->
   <div id="worlds-screen" hidden>
@@ -18900,6 +18972,7 @@
       worldsMeta.difficulty = k;
       storeWorldsMeta();
       renderDifficulty();
+      if (typeof titleScreen !== 'undefined' && !titleScreen.hidden) renderTitle();
     }
     difficultyButtons.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-diff]');
@@ -18922,6 +18995,11 @@
       if (!worldsOpen) return;
       worldsOpen = false;
       worldsScreen.hidden = true;
+      if (worldsFromTitle) { // タイトルから開いたときは、タイトルにもどる
+        worldsFromTitle = false;
+        openTitle();
+        return;
+      }
       if (player.health > 0) instructions.style.display = 'flex';
     }
 
@@ -18946,6 +19024,7 @@
       const n = Number(btn.dataset.slot);
       const act = btn.dataset.act;
       if (act === 'continue') {
+        worldsFromTitle = false; // 「このワールドであそぶ」は、タイトルにもどらずゲームへ
         closeWorlds();
       } else if (act === 'play') {
         switchWorld(n);
@@ -18999,6 +19078,162 @@
     document.getElementById('worlds-close').addEventListener('click', () => closeWorlds());
     worldsScreen.addEventListener('click', (e) => e.stopPropagation()); // 後ろの画面のクリックで始まらないように
 
+
+    /* --- Title screen (タイトル画面) --- */
+    // ゲームを開くと最初に出る。ゲームスタート(いまのワールドで遊ぶ)・あたらしいワールド(モードと難しさをえらぶ)・
+    // ワールドをえらぶ・せってい(難しさと音楽)・あそびかた。ワールドをえらんで読みこみ直したときは出さない
+    const titleScreen = document.getElementById('title-screen');
+    const TITLE_SPLASHES = ['ずーっと冒険！', 'ブロックでできている！', 'ドラゴンに気をつけて！', '夜はこわい…', 'ダイヤをさがせ！', '釣りもできる！', '天空の城へ！', 'トロッコにのろう！', '赤い月に注意！', 'クリエイティブで建築！'];
+    const titleState = { view: 'main', mode: 'survival', name: '', slot: 0 };
+    let titleSplash = TITLE_SPLASHES[Math.floor(Math.random() * TITLE_SPLASHES.length)];
+    let worldsFromTitle = false;
+    const MODE_NOTES = {
+      survival: '⚔️ サバイバル: 敵が出る。体力がへる。たおれても復活できる。ふつうの遊び方',
+      creative: '🎨 クリエイティブ: ブロック使い放題・空を飛べる・敵が出ない・ダメージなし。建物作り用',
+      hardcore: '💀 ハードコア: 1 回たおれたら、そのワールドは消える。ほんとうにそれでいい人だけ！'
+    };
+    function firstFreeSlot() {
+      for (let n = 1; n <= SAVE_SLOTS; n++) if (!slotSummary(n)) return n;
+      return 0;
+    }
+    function syncTitleInputs() {
+      const name = document.getElementById('title-name');
+      const slot = document.getElementById('title-slot');
+      if (name) titleState.name = name.value;
+      if (slot) titleState.slot = Number(slot.value);
+    }
+    function renderTitle() {
+      syncTitleInputs();
+      const diffButtons = Object.keys(DIFFICULTIES).map(k => `<button class="title-btn${k === worldsMeta.difficulty ? ' on' : ''}" data-act="diff" data-v="${k}">${DIFFICULTIES[k].label}</button>`).join('');
+      let body = '';
+      if (titleState.view === 'main') {
+        const info = slotSummary(currentSlot);
+        const modeText = IS_CREATIVE ? '🎨 クリエイティブ' : IS_HARDCORE ? '💀 ハードコア' : '⚔️ サバイバル';
+        body = `<div class="title-info">いまのワールド: <b>${escapeHtml(worldName(currentSlot))}</b>（${modeText}）<br>${info && !info.broken ? `📅 ${info.day} 日目　⏱️ ${formatDuration(info.play)}` : 'まだセーブしていない、新しいワールド'}　／　難しさ: ${DIFFICULTIES[worldsMeta.difficulty].label}</div>
+          <div class="title-panel">
+            <button class="title-btn" data-act="start">▶ ゲームスタート</button>
+            <button class="title-btn" data-act="new">🆕 あたらしいワールド</button>
+            <button class="title-btn" data-act="worlds">🌍 ワールドをえらぶ</button>
+            <button class="title-btn" data-act="options">⚙️ せってい（難しさ・音楽）</button>
+            <button class="title-btn" data-act="howto">📖 あそびかた</button>
+          </div>`;
+      } else if (titleState.view === 'new') {
+        const slotOptions = Array.from({ length: SAVE_SLOTS }, (_, i) => {
+          const n = i + 1;
+          const used = !!slotSummary(n);
+          return `<option value="${n}"${n === titleState.slot ? ' selected' : ''}>${n}. ${used ? `${escapeHtml(worldName(n))}（上書きされる！）` : '空きスロット'}</option>`;
+        }).join('');
+        const m = titleState.mode;
+        body = `<div class="title-panel wide">
+            <h2 style="margin:0;text-align:center">🆕 あたらしいワールド</h2>
+            <div class="title-label">名前</div>
+            <input id="title-name" maxlength="24" value="${escapeHtml(titleState.name)}" placeholder="ワールドの名前">
+            <div class="title-label">ゲームモード</div>
+            <div class="title-row">
+              <button class="title-btn${m === 'survival' ? ' on' : ''}" data-act="mode" data-v="survival">⚔️ サバイバル</button>
+              <button class="title-btn${m === 'creative' ? ' on' : ''}" data-act="mode" data-v="creative">🎨 クリエイティブ</button>
+              <button class="title-btn danger${m === 'hardcore' ? ' on' : ''}" data-act="mode" data-v="hardcore">💀 ハードコア</button>
+            </div>
+            <div class="title-note">${MODE_NOTES[m]}</div>
+            <div class="title-label">難しさ${m === 'creative' ? '（クリエイティブでは敵が出ないので、ききません）' : ''}</div>
+            <div class="title-row">${diffButtons}</div>
+            <div class="title-note">${DIFFICULTIES[worldsMeta.difficulty].note}</div>
+            <div class="title-label">セーブする場所</div>
+            <select id="title-slot">${slotOptions}</select>
+            <button class="title-btn" data-act="create" style="margin-top:10px">✨ ワールドを作って始める</button>
+            <button class="title-btn" data-act="back">← もどる</button>
+          </div>`;
+      } else if (titleState.view === 'options') {
+        body = `<div class="title-panel wide">
+            <h2 style="margin:0;text-align:center">⚙️ せってい</h2>
+            <div class="title-label">難しさ（すぐ変わります）</div>
+            <div class="title-row">${diffButtons}</div>
+            <div class="title-note">${DIFFICULTIES[worldsMeta.difficulty].note}</div>
+            <div class="title-label">音楽</div>
+            <button class="title-btn${worldsMeta.music ? ' on' : ''}" data-act="music">${worldsMeta.music ? '🎵 音楽: ON' : '🔇 音楽: OFF'}</button>
+            <button class="title-btn" data-act="back" style="margin-top:10px">← もどる</button>
+          </div>`;
+      } else {
+        const keys = Array.from(document.querySelector('#instructions .keys').children).filter(c => !c.classList.contains('mob-info')).map(c => c.outerHTML).join('');
+        body = `<div class="title-panel wide"><h2 style="margin:0;text-align:center">📖 あそびかた</h2><div style="font-size:14px;line-height:1.7">${keys}</div>
+            <button class="title-btn" data-act="back">← もどる</button></div>`;
+      }
+      titleScreen.innerHTML = `<div class="title-logo">MINECRAFT 3D</div><div class="title-sub">B L O C K &nbsp; W O R L D</div>
+        <div class="title-splash">${titleSplash}</div>${body}
+        <div class="title-foot">ブラウザで遊べる 3D ボクセルゲーム ／ Three.js</div>`;
+    }
+    function openTitle() {
+      titleState.view = 'main';
+      titleScreen.hidden = false;
+      instructions.style.display = 'none';
+      if (controls.isLocked) controls.unlock();
+      renderTitle();
+    }
+    function closeTitle() {
+      titleScreen.hidden = true;
+      if (player.health > 0 && !worldsOpen) instructions.style.display = 'flex';
+    }
+    function createWorldFromTitle() {
+      syncTitleInputs();
+      const n = titleState.slot || firstFreeSlot() || 1;
+      const mode = titleState.mode;
+      if (slotSummary(n) && !confirm(`ワールド ${n}「${worldName(n)}」は上書きされて、消えます。いいですか？`)) return;
+      if (mode === 'hardcore' && !confirm('💀 ハードコアモード\n1 回たおれたら、このワールドは消えて、もどせません。\nほんとうに作りますか？')) return;
+      const fallback = mode === 'creative' ? `つくるワールド ${n}` : mode === 'hardcore' ? `ハードコア ${n}` : `ワールド ${n}`;
+      worldsMeta.names[n] = (titleState.name || '').trim().slice(0, 24) || fallback;
+      if (mode === 'survival') delete worldsMeta.modes[n];
+      else worldsMeta.modes[n] = mode;
+      delete worldsMeta.graves[n];
+      storeWorldsMeta();
+      try {
+        localStorage.removeItem(slotKey(n));
+      } catch (e) {
+        // 消せなくても、そのまま進む
+      }
+      if (n === currentSlot) {
+        saveDisabled = true; // 読みこみ直すときに、今のワールドを書きもどさないように
+        try {
+          sessionStorage.setItem(PICKED_KEY, '1');
+        } catch (e) {
+          // 使えなくても、もう一度タイトルが出るだけ
+        }
+        saveStatus.textContent = '🌍 ワールドを作っています…';
+        location.reload();
+      } else {
+        switchWorld(n);
+      }
+    }
+    titleScreen.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const b = e.target.closest('button[data-act]');
+      if (!b) return;
+      const act = b.dataset.act;
+      if (act === 'start') {
+        closeTitle();
+        controls.lock();
+      } else if (act === 'new') {
+        titleState.view = 'new';
+        titleState.mode = 'survival';
+        titleState.name = '';
+        titleState.slot = firstFreeSlot() || currentSlot;
+        renderTitle();
+      } else if (act === 'worlds') {
+        titleScreen.hidden = true;
+        worldsFromTitle = true;
+        openWorlds();
+      } else if (act === 'options') { titleState.view = 'options'; renderTitle(); }
+      else if (act === 'howto') { titleState.view = 'howto'; renderTitle(); }
+      else if (act === 'back') { titleState.view = 'main'; renderTitle(); }
+      else if (act === 'mode') { titleState.mode = b.dataset.v; renderTitle(); }
+      else if (act === 'diff') setDifficulty(b.dataset.v);
+      else if (act === 'music') { setMusicOn(!worldsMeta.music); renderTitle(); }
+      else if (act === 'create') createWorldFromTitle();
+    });
+    document.getElementById('title-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      openTitle();
+    });
+
     // 一時停止画面に、いまのワールドの名前を出す
     function showWorldStatus() {
       const base = saveStatus.textContent.replace(/^🌍 .*?｜ /, '');
@@ -19013,7 +19248,7 @@
     } catch (e) {
       // 使えなければ毎回出す
     }
-    if (!justPicked) openWorlds();
+    if (!justPicked) openTitle();
 
     controls.addEventListener('unlock', () => {
       saveGame();
