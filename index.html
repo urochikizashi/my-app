@@ -1167,7 +1167,7 @@
       </div>
     </div>
     <button class="btn-main">クリックして冒険を始める！</button>
-    <div id="difficulty-row">難しさ: <span id="difficulty-buttons"></span></div>
+    <div id="difficulty-row">難しさ: <span id="difficulty-buttons"></span> <button class="btn-sub" id="music-btn">🎵 音楽: ON</button></div>
     <div class="save-buttons">
       <button class="btn-sub" id="save-btn">💾 セーブ</button>
       <button class="btn-sub" id="new-world-btn">🌍 ワールドをえらぶ</button>
@@ -3281,11 +3281,11 @@
     function loadWorldsMeta() {
       try {
         const meta = JSON.parse(localStorage.getItem(WORLDS_KEY));
-        if (meta && meta.current >= 1 && meta.current <= SAVE_SLOTS) return { current: meta.current, names: meta.names || {}, modes: meta.modes || {}, graves: meta.graves || {}, difficulty: meta.difficulty || 'normal' };
+        if (meta && meta.current >= 1 && meta.current <= SAVE_SLOTS) return { current: meta.current, names: meta.names || {}, modes: meta.modes || {}, graves: meta.graves || {}, difficulty: meta.difficulty || 'normal', music: meta.music !== false };
       } catch (e) {
         // 読めなければ、はじめてと同じ
       }
-      return { current: 1, names: {}, modes: {}, graves: {}, difficulty: 'normal' };
+      return { current: 1, names: {}, modes: {}, graves: {}, difficulty: 'normal', music: true };
     }
     const worldsMeta = loadWorldsMeta();
     // 難しさ(2026-12-06): かんたん・ふつう・むずかしい。worldsMeta.difficulty に書く(全ワールド共通。いつでも変えられる)。
@@ -17941,6 +17941,130 @@
       });
     }
 
+    /* --- Music (BGM。コードで作る) --- */
+    // 昼=あかるいアルペジオ、夜・地下・異世界=しずかで暗い音、ボス戦・赤い月=はやいリズム。
+    // 音は Web Audio で鳴らす(ファイルは使わない)。0.25 秒ごとに、少し先の音まで予約していく。
+    // モードが変わると、2 つの音量(modeGain)を入れかえて、すーっとつなぐ
+    const MUSIC = { mode: null, step: 0, next: 0, gains: {}, master: null };
+    const midiFreq = n => 440 * Math.pow(2, (n - 69) / 12);
+    const MUSIC_TRACKS = {
+      day: { bpm: 72, roots: [60, 57, 53, 55], minor: [false, true, false, false] },
+      night: { bpm: 46, roots: [57, 53, 50, 52], minor: [true, false, true, false] },
+      boss: { bpm: 150, roots: [45, 45, 43, 41], minor: [true, true, false, false] }
+    };
+    function ensureMusicGraph() {
+      if (MUSIC.master) return;
+      MUSIC.master = audioCtx.createGain();
+      MUSIC.master.gain.value = worldsMeta.music ? 0.22 : 0;
+      MUSIC.master.connect(audioCtx.destination);
+      for (const k of Object.keys(MUSIC_TRACKS)) {
+        const g = audioCtx.createGain();
+        g.gain.value = 0;
+        g.connect(MUSIC.master);
+        MUSIC.gains[k] = g;
+      }
+    }
+    function musicNote(mode, when, midi, dur, type, vol) {
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.value = midiFreq(midi);
+      g.gain.setValueAtTime(0.0001, when);
+      g.gain.linearRampToValueAtTime(vol, when + Math.min(0.03, dur / 3));
+      g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+      osc.connect(g);
+      g.connect(MUSIC.gains[mode]);
+      osc.start(when);
+      osc.stop(when + dur + 0.05);
+    }
+    // 1 つぶん(8 分音符 1 つ)の音を予約する
+    function scheduleMusicStep(mode, step, when) {
+      const t = MUSIC_TRACKS[mode];
+      const eighth = 60 / t.bpm / 2;
+      const bar = Math.floor(step / 8) % 4;
+      const pos = step % 8;
+      const root = t.roots[bar];
+      const third = t.minor[bar] ? 3 : 4;
+      const chord = [root, root + third, root + 7];
+      if (mode === 'day') {
+        if (pos === 0) chord.forEach(n => musicNote(mode, when, n - 12, eighth * 8, 'sine', 0.16));
+        const arp = [0, 1, 2, 1, 0, 2, 1, 2][pos];
+        musicNote(mode, when, chord[arp] + 12, eighth * 1.6, 'triangle', 0.2);
+        if ((pos === 0 || pos === 3 || pos === 6) && Math.random() < 0.6) {
+          const pent = [72, 74, 76, 79, 81];
+          musicNote(mode, when, pent[Math.floor(Math.random() * pent.length)], eighth * 2.5, 'sine', 0.16);
+        }
+      } else if (mode === 'night') {
+        if (pos === 0) {
+          chord.forEach(n => musicNote(mode, when, n - 12, eighth * 8, 'sine', 0.2));
+          musicNote(mode, when, root - 24, eighth * 8, 'triangle', 0.22);
+        }
+        if (Math.random() < 0.3) {
+          const pent = [69, 72, 74, 76, 79, 81];
+          musicNote(mode, when, pent[Math.floor(Math.random() * pent.length)], eighth * 4, 'sine', 0.16);
+        }
+      } else {
+        const bass = [0, 0, 12, 0, 0, 3, 0, -2][pos];
+        musicNote(mode, when, root + bass, eighth * 0.9, 'sawtooth', 0.14);
+        if (pos === 0 || pos === 3 || pos === 6) chord.forEach(n => musicNote(mode, when, n + 12, eighth * 0.8, 'square', 0.05));
+        if (pos === 4) musicNote(mode, when, root - 12, eighth * 1.5, 'sine', 0.35); // どん
+      }
+    }
+    // いまの場面に合う曲
+    function currentMusicMode() {
+      if (player.health <= 0) return 'night';
+      const p = camera.position;
+      if (bloodMoon.active) return 'boss';
+      for (const m of mobs) {
+        if (m.def.boss && m.aggro !== false && m.health > 0 && m.group && m.group.position.distanceTo(p) < 70) return 'boss';
+      }
+      if (currentDim !== OVERWORLD && currentDim !== SKY) return 'night';
+      if (currentDim === OVERWORLD && (daylight < 0.4 || p.y < -8)) return 'night';
+      return 'day';
+    }
+    function updateMusic() {
+      if (!worldsMeta.music) return;
+      ensureMusicGraph();
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+        return;
+      }
+      const now = audioCtx.currentTime;
+      const mode = currentMusicMode();
+      if (mode !== MUSIC.mode) {
+        MUSIC.mode = mode;
+        MUSIC.step = 0;
+        MUSIC.next = now + 0.1;
+        for (const k of Object.keys(MUSIC.gains)) {
+          const g = MUSIC.gains[k].gain;
+          g.cancelScheduledValues(now);
+          g.setValueAtTime(g.value, now);
+          g.linearRampToValueAtTime(k === mode ? 1 : 0, now + (mode === 'boss' ? 0.8 : 2.5));
+        }
+      }
+      if (MUSIC.next < now) MUSIC.next = now + 0.05; // タブが止まっていたあとは、追いつかずにそこから
+      const eighth = 60 / MUSIC_TRACKS[mode].bpm / 2;
+      while (MUSIC.next < now + 1.2) {
+        scheduleMusicStep(mode, MUSIC.step, MUSIC.next);
+        MUSIC.step++;
+        MUSIC.next += eighth;
+      }
+    }
+    function setMusicOn(on) {
+      worldsMeta.music = on;
+      storeWorldsMeta();
+      document.getElementById('music-btn').textContent = on ? '🎵 音楽: ON' : '🔇 音楽: OFF';
+      ensureMusicGraph();
+      MUSIC.master.gain.setTargetAtTime(on ? 0.22 : 0, audioCtx.currentTime, 0.1);
+      if (on) MUSIC.mode = null; // 入れなおし
+    }
+    document.getElementById('music-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      setMusicOn(!worldsMeta.music);
+    });
+    document.getElementById('music-btn').textContent = worldsMeta.music ? '🎵 音楽: ON' : '🔇 音楽: OFF';
+    setInterval(updateMusic, 250);
+
     function animate() {
       requestAnimationFrame(animate);
 
@@ -18847,6 +18971,7 @@
     if (new URLSearchParams(location.search).has('debug')) {
       window.game = {
         mobs,
+        MUSIC, currentMusicMode, updateMusic, setMusicOn,
         arrows,
         player,
         camera,
