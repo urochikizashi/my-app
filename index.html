@@ -424,6 +424,17 @@
       opacity: 0.4;
       cursor: not-allowed;
     }
+    #armor-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      justify-content: center;
+      margin: 6px 0;
+      font-size: 13px;
+    }
+    #armor-grid { display: flex; gap: 6px; }
+    #armor-grid .slot-name { display: none !important; }
+    #armor-grid .slot { border-color: #6a9fe0; }
     #bag-grid {
       display: grid;
       grid-template-columns: repeat(8, 50px);
@@ -1251,6 +1262,7 @@
           <div id="recipe-book"></div>
         </div>
       </div>
+      <div id="armor-row"><span>🛡️ 着る防具（クリックでつかんで置く・カバンの防具は Shift＋クリックで着る）</span><div id="armor-grid"></div></div>
       <h3 id="bag-title">🎒 カバン（クリックでつかむ → クリックで置く。黄色い段が画面下のホットバー）</h3>
       <div id="bag-grid"></div>
       <div class="bag-footer">
@@ -13446,7 +13458,10 @@
     const usableSlots = () => HOTBAR_SIZE + bagSize;
 
     // 枠の中身: null（空）か { id: アイテム名, count: 個数 }
-    let inventory = new Array(INVENTORY_SIZE).fill(null);
+    // 防具の専用の枠(2026-12-06): inventory の最後に 4 つ(かぶと・よろい・すね当て・くつ)。usableSlots() のそとなので、
+    // ふつうの出し入れ(addItem など)には出てこない。防具は、ここに着けたものだけがきく(カバンに入れているだけではきかない)
+    const ARMOR_BASE = INVENTORY_SIZE;
+    let inventory = new Array(INVENTORY_SIZE + 4).fill(null);
     const seenItems = new Set(); // 一度でも手に入れたアイテム（レシピ本に載る条件）
 
     // --- 道具の耐久（使える残りの回数）---
@@ -13562,15 +13577,35 @@
     // 4 つの場所(かぶと・よろい・すね当て・くつ)それぞれの、いちばん良い防具が持ち物の何番目か。無ければ -1
     function equippedArmorIndexes() {
       const best = { head: -1, chest: -1, legs: -1, feet: -1 };
-      const bestValue = { head: 0, chest: 0, legs: 0, feet: 0 };
-      for (let i = 0; i < usableSlots(); i++) {
-        const item = inventory[i];
+      ARMOR_SLOTS.forEach((slot, k) => {
+        const item = inventory[ARMOR_BASE + k];
         const def = item && ITEMS[item.id];
-        if (!def || !def.protection) continue;
-        const slot = def.slot || 'chest';
-        if (def.protection > bestValue[slot]) { bestValue[slot] = def.protection; best[slot] = i; }
-      }
+        if (def && def.protection && (def.slot || 'chest') === slot) best[slot] = ARMOR_BASE + k;
+      });
       return best;
+    }
+    const armorPlace = id => (ITEMS[id] && ITEMS[id].kind === 'armor' ? ARMOR_SLOTS.indexOf(ITEMS[id].slot || 'chest') : -1);
+    // カバンの i 番めの防具を、着る枠に着る(いま着ているものは、カバンの同じ場所にもどる)
+    function equipFromBag(i) {
+      const item = inventory[i];
+      const k = item ? armorPlace(item.id) : -1;
+      if (k < 0) return false;
+      inventory[i] = inventory[ARMOR_BASE + k];
+      inventory[ARMOR_BASE + k] = item;
+      playSound('place');
+      return true;
+    }
+    // 前からのセーブ: 持ち物の中の防具を、場所ごとにいちばん良いものから着る
+    function autoEquipArmor() {
+      for (let k = 0; k < 4; k++) {
+        if (inventory[ARMOR_BASE + k]) continue;
+        let best = -1;
+        for (let i = 0; i < usableSlots(); i++) {
+          const item = inventory[i];
+          if (item && armorPlace(item.id) === k && (best < 0 || ITEMS[item.id].protection > ITEMS[inventory[best].id].protection)) best = i;
+        }
+        if (best >= 0) equipFromBag(best);
+      }
     }
     const equippedArmorList = () => Object.values(equippedArmorIndexes()).filter(i => i >= 0);
     // 4 つとも同じ set なら、その名前(そうでなければ null)
@@ -14184,12 +14219,27 @@
       const slot = makeSlotElement(i < HOTBAR_SIZE ? i + 1 : '');
       if (i < HOTBAR_SIZE) slot.classList.add('hotbar-row');
       slot.addEventListener('mousedown', (e) => {
+        if (e.shiftKey && !cursor && equipFromBag(i)) { renderInventory(); return; } // Shift+クリック: 防具を着る
         clickStorageSlot(inventory, i, e.button);
         renderInventory();
       });
       bagGrid.appendChild(slot);
       bagSlots.push(slot);
     }
+
+    // 防具を着る枠(かぶと・よろい・すね当て・くつ)
+    const armorGrid = document.getElementById('armor-grid');
+    const armorSlotEls = [];
+    ARMOR_SLOTS.forEach((place, k) => {
+      const slot = makeSlotElement(['頭', '胴', '足', 'くつ'][k]);
+      slot.classList.add('armor-slot');
+      slot.addEventListener('mousedown', (e) => {
+        clickStorageSlot(inventory, ARMOR_BASE + k, e.button, id => armorPlace(id) === k);
+        renderInventory();
+      });
+      armorGrid.appendChild(slot);
+      armorSlotEls.push(slot);
+    });
 
     const gridSlots = [];
     for (let i = 0; i < 9; i++) {
@@ -14491,6 +14541,7 @@
         fillSlot(el, inventory[i]);
         el.hidden = i >= usableSlots();
       });
+      armorSlotEls.forEach((el, k) => fillSlot(el, inventory[ARMOR_BASE + k]));
 
       const held = inventory[selectedSlot];
       playerHand.textContent = held ? ITEMS[held.id].emoji : '✊';
@@ -18681,8 +18732,11 @@
       camera.quaternion.fromArray(data.player.quaternion);
       player.health = data.player.health;
       updateHealthUI();
-      if (Array.isArray(data.inventory) && data.inventory.length === INVENTORY_SIZE) {
+      if (Array.isArray(data.inventory) && (data.inventory.length === INVENTORY_SIZE || data.inventory.length === INVENTORY_SIZE + 4)) {
         inventory = data.inventory.map(item => (item && ITEMS[item.id] && item.count > 0 ? item : null));
+        while (inventory.length < INVENTORY_SIZE + 4) inventory.push(null);
+        for (let k = 0; k < 4; k++) if (inventory[ARMOR_BASE + k] && armorPlace(inventory[ARMOR_BASE + k].id) !== k) inventory[ARMOR_BASE + k] = null;
+        if (data.inventory.length === INVENTORY_SIZE) autoEquipArmor(); // 前からのセーブ
       }
       killCount = data.killCount || 0;
       killCountDisplay.textContent = `Kills: ${killCount}`;
@@ -18970,7 +19024,7 @@
     // テスト用: URL に ?debug を付けたときだけ、コンソールからゲームの中身を触れるようにする
     if (new URLSearchParams(location.search).has('debug')) {
       window.game = {
-        mobs,
+        mobs, equipFromBag, ARMOR_BASE, armorSetName,
         MUSIC, currentMusicMode, updateMusic, setMusicOn,
         arrows,
         player,
