@@ -1167,6 +1167,7 @@
       </div>
     </div>
     <button class="btn-main">クリックして冒険を始める！</button>
+    <div id="difficulty-row">難しさ: <span id="difficulty-buttons"></span></div>
     <div class="save-buttons">
       <button class="btn-sub" id="save-btn">💾 セーブ</button>
       <button class="btn-sub" id="new-world-btn">🌍 ワールドをえらぶ</button>
@@ -3280,13 +3281,22 @@
     function loadWorldsMeta() {
       try {
         const meta = JSON.parse(localStorage.getItem(WORLDS_KEY));
-        if (meta && meta.current >= 1 && meta.current <= SAVE_SLOTS) return { current: meta.current, names: meta.names || {}, modes: meta.modes || {}, graves: meta.graves || {} };
+        if (meta && meta.current >= 1 && meta.current <= SAVE_SLOTS) return { current: meta.current, names: meta.names || {}, modes: meta.modes || {}, graves: meta.graves || {}, difficulty: meta.difficulty || 'normal' };
       } catch (e) {
         // 読めなければ、はじめてと同じ
       }
-      return { current: 1, names: {}, modes: {}, graves: {} };
+      return { current: 1, names: {}, modes: {}, graves: {}, difficulty: 'normal' };
     }
     const worldsMeta = loadWorldsMeta();
+    // 難しさ(2026-12-06): かんたん・ふつう・むずかしい。worldsMeta.difficulty に書く(全ワールド共通。いつでも変えられる)。
+    // damage = プレイヤーが受けるダメージの倍率、mobHealth = 敵の体力の倍率(ボスもきく。hitMob で、与えるダメージをその分わる)
+    const DIFFICULTIES = {
+      easy: { label: '😊 かんたん', damage: 0.6, mobHealth: 0.7, note: '敵のダメージ 6 割・敵の体力 7 割' },
+      normal: { label: '🙂 ふつう', damage: 1, mobHealth: 1, note: 'ふつう' },
+      hard: { label: '😈 むずかしい', damage: 1.5, mobHealth: 1.4, note: '敵のダメージ 1.5 倍・敵の体力 1.4 倍' }
+    };
+    if (!DIFFICULTIES[worldsMeta.difficulty]) worldsMeta.difficulty = 'normal';
+    const difficultyDef = () => DIFFICULTIES[worldsMeta.difficulty];
     const currentSlot = worldsMeta.current;
     const SAVE_KEY = slotKey(currentSlot);
     // クリエイティブモード(2026-12-05): ブロックが使い放題・空を飛べる・敵が出ない・ダメージを受けない。建物作り用。
@@ -6763,6 +6773,7 @@
       if (opts.fire) amount = Math.max(1, Math.round(amount * (1 - Math.min(0.8, armorEnch('fire_protection') * 0.2)))); // 火炎耐性
       // 防具を持っていればダメージが減る。盾で守っていればさらに減る
       const protection = armorProtection();
+      if (amount < 100) amount *= difficultyDef().damage; // 難しさ(落ちて死ぬ 999 などはそのまま)
       let reduced = Math.max(1, Math.round(amount * (1 - protection)));
       if (protection > 0) equippedArmorList().forEach(i => wearItem(i)); // 防具はダメージを受けるとへる
       if (isBlocking()) {
@@ -9284,6 +9295,7 @@
       }
       if (mob.def.passive) mob.fleeTimer = 6; // 動物はおどろいて逃げる
       else alertMob(mob);                    // なぐられたら気づく
+      if (!mob.def.passive && !mob.tamed) damage = Math.max(1, Math.round(damage / difficultyDef().mobHealth)); // 難しさ: 敵の体力の倍率
       mob.health -= damage;
       mob.hitFlashTimer = 0.2;
       playSound('hit');
@@ -18697,6 +18709,27 @@
       // localStorage は 1 つのページで、だいたい 5MB まで（文字数はおよそのめやす）
       worldsNote.innerHTML = `ワールドは ${SAVE_SLOTS} こまで持てます。ワールドを切りかえると、今のワールドはセーブしてから読みこみ直します。<br>保存場所の使用量: 約 ${(used * 2 / 1024 / 1024).toFixed(1)} MB（ブラウザの上限はおよそ 5MB。いっぱいになったら、使わないワールドを消してね）`;
     }
+
+    // 難しさのボタン(一時停止画面)
+    const difficultyButtons = document.getElementById('difficulty-buttons');
+    function renderDifficulty() {
+      difficultyButtons.innerHTML = Object.keys(DIFFICULTIES).map(k =>
+        `<button class="btn-sub${k === worldsMeta.difficulty ? ' btn-play' : ''}" data-diff="${k}" title="${DIFFICULTIES[k].note}">${DIFFICULTIES[k].label}</button>`).join('')
+        + `<span style="font-size:12px;margin-left:8px">${DIFFICULTIES[worldsMeta.difficulty].note}</span>`;
+    }
+    function setDifficulty(k) {
+      if (!DIFFICULTIES[k]) return;
+      worldsMeta.difficulty = k;
+      storeWorldsMeta();
+      renderDifficulty();
+    }
+    difficultyButtons.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-diff]');
+      if (!b) return;
+      e.stopPropagation(); // 後ろの画面のクリックで始まらないように
+      setDifficulty(b.dataset.diff);
+    });
+    renderDifficulty();
 
     function openWorlds() {
       worldsOpen = true;
