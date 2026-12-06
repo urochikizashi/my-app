@@ -489,6 +489,22 @@
       z-index: 12;
       pointer-events: none;
     }
+    #rush-hud {
+      position: absolute;
+      top: 62px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 4px 12px;
+      background: rgba(0, 0, 0, 0.55);
+      border: 2px solid #ffcc33;
+      border-radius: 6px;
+      color: #ffe38a;
+      font-weight: bold;
+      text-shadow: 1px 1px 2px #000;
+      z-index: 12;
+      pointer-events: none;
+      white-space: nowrap;
+    }
     #boss-health {
       margin-top: 4px;
       height: 12px;
@@ -1057,6 +1073,7 @@
     <div id="boss-name">🗿 ゴーレム</div>
     <div id="boss-health"><div id="boss-health-fill"></div></div>
   </div>
+  <div id="rush-hud" hidden></div>
   <div id="player-hand">✊</div>
 
   <div id="water-overlay"></div>
@@ -4908,6 +4925,7 @@
         specials: [['king_sword', { sharpness: 5 }], ['king_armor', { protection: 4 }], ['king_helmet', { protection: 3 }], ['king_leggings', { protection: 3 }], ['king_boots', { protection: 3 }], ['enchanted_book', { life_steal: 2 }]]
       }
     };
+    const lairEmoji = lair => (LAIRS[lair.key] || { emoji: '⚔️' }).emoji; // ボスラッシュの闘技場は LAIRS に無い
     const bossLairs = [];        // { key, dim, x, y, z, half, height, chest }
     let lairsDefeated = {};      // key -> true（セーブする）
     let lairChestsLooted = {};   // key -> true（セーブする）
@@ -4925,6 +4943,8 @@
         tridentKills: 0, riptides: 0, // 三叉の槍
         cavernsFound: 0, // 大洞窟
         skyTrips: 0, gameCleared: 0, // 天空の島
+        rush: { clears: 0, best: null, last: null, bestStage: 0 }, // ボスラッシュ（best: いちばん速い秒数）
+        fishCaught: 0, // 釣り
         bossRecords: {},   // 敵の種類 -> { fight: 戦った秒数(いちばん速い), at: 最初にたおしたときの遊んだ秒数, times: たおした回数, last: 前回の秒数 }
         achievements: {}   // 実績の id -> 手に入れたときの遊んだ秒数
       };
@@ -6811,6 +6831,7 @@
       player.regenBuffTimer = 0;
       player.poisonTimer = 0;
       player.burnTimer = 0;
+      abortRush(false); // ボスラッシュの途中で倒されたら、さいしょから
       // ボス戦の途中で倒されたら、ボスは眠りにもどる（また部屋に入ると目覚める）
       if (boss) {
         removeMob(boss);
@@ -9261,6 +9282,7 @@
         return;
       }
 
+      if (mob.rush) { onRushBossDefeated(mob); return; }
       if (mob.def.boss) {
         if (mob.lair) onLairBossDefeated(mob);
         else onBossDefeated(mob);
@@ -10027,7 +10049,7 @@
 
     // 体力バーに出す名前（ボスの種類・怒り・水でしびれている状態）
     function bossLabel(mob) {
-      const emoji = mob.lair ? LAIRS[mob.lair.key].emoji : bossTierOf(mob).emoji;
+      const emoji = mob.lair ? lairEmoji(mob.lair) : bossTierOf(mob).emoji;
       const state = mob.wetTimer > 0 ? ' 💧よわっている' : kingShielded(mob) ? ' 🛡️光の盾' : mob.enraged && !(mob.form > 1) ? '（怒り）' : '';
       const crystals = mob.lair && mob.lair.crystals ? `　💎 回復の結晶 ×${aliveCrystals(mob.lair).length}` : '';
       const form = mob.form === 3 ? '【最終形態】' : mob.form === 2 ? '【第2形態】' : '';
@@ -10077,7 +10099,7 @@
     function updateLairTrigger() {
       if (boss) return;
       const lair = lairAt(camera.position.x, camera.position.y - player.eye, camera.position.z);
-      if (!lair) return;
+      if (!lair || lair.key === RUSH_LAIR_KEY) return; // 闘技場のボスは updateRush が出す
       const conf = LAIRS[lair.key];
       const awaken = lairsDefeated[lair.key] && !!REMATCH_REWARDS[conf.type] && awakenWaiting(conf.type);
       if (lairsDefeated[lair.key] && !awaken) return;
@@ -10585,7 +10607,7 @@
       }
       if (spawned > 0) {
         playSound('roar');
-        showToast(`${LAIRS[mob.lair.key].emoji} ${mob.def.name}が仲間を呼んだ！`);
+        showToast(`${lairEmoji(mob.lair)} ${mob.def.name}が仲間を呼んだ！`);
       }
     }
 
@@ -11483,7 +11505,10 @@
       playSound('chest');
       showToast(`🏆 ${mob.def.name}を倒した！（⏱️ ${formatDuration(fight)}）すみかの宝箱を開けよう`);
       if (lair.key === 'sky_dragon') onSkyDragonDefeated();
-      if (lair.key === 'sky_king') setTimeout(() => pushAchievementToast('👑 天空の王をたおした！ 玉座のとなりの宝箱を開けよう'), 1500);
+      if (lair.key === 'sky_king') {
+        setTimeout(() => pushAchievementToast('👑 天空の王をたおした！ 玉座のとなりの宝箱を開けよう'), 1500);
+        openRushArena();
+      }
       saveGame();
     }
 
@@ -11494,6 +11519,209 @@
       setTimeout(() => pushAchievementToast('🎉 ゲームクリア！ 最後のドラゴンをたおした！'), 1500);
       setTimeout(() => showToast('🌀 まん中の柱のまわりに、表の世界への帰りのゲートが開いた。島のはしには、塔の島と天空の城への門も'), 3500);
       setTimeout(() => showToast('⚡ 遠くで、前にたおしたボスたちが「覚醒」してよみがえった…！ 部屋やすみかに行ってみよう'), 9000);
+    }
+
+
+    /* --- Boss Rush (ボスラッシュの闘技場) --- */
+    // 天空の王をたおすと、天空の島のはしに門が開く。行き先は、空にうかぶ黒曜石の闘技場。
+    // 中に入ると 6 秒後にはじまり、今までのボスが 1 体ずつ出てくる（たおすと 8 秒やすめて次のボス）。
+    // 全部たおすまでの時間は stats.rush に記録（best = いちばん速い秒数）。途中で闘技場を出る・倒されると、さいしょから。
+    // 場所は生成のときに決めるだけで（planRushArena。乱数は使わない）、ブロックは天空の王をたおしたあとに置く（openRushArena）。
+    // だから前からのワールドの天空の島はそのまま。
+    // 長老の番人は水の中でしか動けないので入れていない。覚醒したボスもなし（ふつうの強さ）
+    const RUSH_R = 17;
+    const RUSH_WALL = 14;
+    const RUSH_LAIR_KEY = 'boss_rush';
+    const RUSH_ORDER = ['golem', 'magma_golem', 'shadow_golem', 'spider_queen', 'mummy', 'ice_queen', 'forest_giant', 'nether_dragon', 'sky_dragon', 'sky_king'];
+    const RUSH_COUNTDOWN = 6;
+    const RUSH_REST = 8;
+    let rushArena = null; // { x, y(床のブロックの高さ), z, lair, gateways, built }
+    let rushRun = null;   // { stage, time, state: 'countdown' | 'fight' | 'rest', timer }
+    let rushIdle = false; // 全部たおしたあと、いちど闘技場を出るまで 2 回目をはじめない
+    const rushHud = document.getElementById('rush-hud');
+
+    function planRushArena() {
+      if (rushArena) return;
+      const lim = HALF_SIZE - RUSH_R - 4;
+      let best = null;
+      for (let x = -lim; x <= lim; x += 4) {
+        for (let z = -lim; z <= lim; z += 4) {
+          let gap = Math.hypot(x, z) - (SKY_ISLAND_R * 1.2 + RUSH_R + 6);
+          skyIslands.forEach(o => { gap = Math.min(gap, Math.hypot(o.x - x, o.z - z) - (o.r * 1.2 + RUSH_R + 6)); });
+          if (skyCastle) gap = Math.min(gap, Math.hypot(skyCastle.x - x, skyCastle.z - z) - (CASTLE_ISLAND_R * 1.2 + RUSH_R + 6));
+          const score = gap - Math.max(0, Math.hypot(x, z) - 110) * 2;
+          if (!best || score > best.score) best = { x, z, gap, score };
+        }
+      }
+      if (!best) best = { x: lim, z: -lim, gap: -1 };
+      const y = best.gap >= 0 ? 8 : 22; // どうしても島と重なるなら、島より高く浮かせる
+      const lair = registerLair(RUSH_LAIR_KEY, SKY, best.x, y + 1, best.z, RUSH_R, 28, null);
+      // 回復の結晶の柱（ドラゴンの回復用）
+      lair.crystals = [];
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        lair.crystals.push({ x: best.x + Math.round(Math.cos(a) * 11), y: y + 9, z: best.z + Math.round(Math.sin(a) * 11) });
+      }
+      // 門: 島のはし ⇔ 闘技場の入口
+      let angle = Math.atan2(best.z, best.x) + 0.5;
+      const gateAt = a => [Math.round(Math.cos(a) * (SKY_ISLAND_R - 3)), Math.round(Math.sin(a) * (SKY_ISLAND_R - 3))];
+      let [gx, gz] = gateAt(angle);
+      for (let n = 0; n < 12 && skyGateways.some(g => Math.hypot(g.x - gx, g.z - gz) < 5); n++) {
+        angle += 0.15;
+        [gx, gz] = gateAt(angle);
+      }
+      const inX = best.x;
+      const inZ = best.z + RUSH_R - 3; // 出入りの門（闘技場の南がわ）
+      const gateways = [
+        { x: gx, y: SKY_TOP + 1, z: gz, to: { x: inX, y: y + 1, z: inZ - 3 } },
+        { x: inX, y: y + 1, z: inZ, to: { x: Math.round(gx - Math.cos(angle) * 2), y: SKY_TOP + 1, z: Math.round(gz - Math.sin(angle) * 2) } }
+      ];
+      rushArena = { x: best.x, y, z: best.z, lair, gateways, built: false };
+    }
+
+    // 天空の王をたおした: 闘技場を作って（まだなら）、門を開く。天空の島にいるときだけ呼ぶ
+    function openRushArena() {
+      if (!rushArena || currentDim !== SKY) return;
+      const a = rushArena;
+      if (getBlock(a.x, a.y, a.z) !== OBSIDIAN) {
+        for (let dx = -RUSH_R - 2; dx <= RUSH_R + 2; dx++) {
+          for (let dz = -RUSH_R - 2; dz <= RUSH_R + 2; dz++) {
+            const dist = Math.hypot(dx, dz);
+            const x = a.x + dx;
+            const z = a.z + dz;
+            if (dist <= RUSH_R) {
+              replaceBlock(x, a.y, z, OBSIDIAN);
+              replaceBlock(x, a.y - 1, z, OBSIDIAN);
+              for (let dy = 1; dy <= 3; dy++) if (getBlock(x, a.y + dy, z) !== 0) replaceBlock(x, a.y + dy, z, 0);
+            } else if (dist <= RUSH_R + 1.6) {
+              for (let dy = 0; dy <= RUSH_WALL; dy++) replaceBlock(x, a.y + dy, z, dy % 5 === 4 && (dx + dz) % 2 === 0 ? SKY_BRICKS : OBSIDIAN);
+            }
+          }
+        }
+        // 回復の結晶の柱
+        a.lair.crystals.forEach(c => {
+          for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (let y = a.y + 1; y < c.y; y++) replaceBlock(c.x + dx, y, c.z + dz, OBSIDIAN);
+          replaceBlock(c.x, c.y, c.z, DRAGON_CRYSTAL);
+        });
+        // 床に、ゲートの台
+        for (let dx = -1; dx <= 1; dx++) replaceBlock(a.gateways[1].x + dx, a.y, a.gateways[1].z, SKY_BRICKS);
+      }
+      a.gateways.forEach(g => {
+        replaceBlock(g.x, g.y, g.z, SKY_GATEWAY);
+        replaceBlock(g.x, g.y + 1, g.z, SKY_GATEWAY);
+      });
+      if (!a.announced) {
+        a.announced = true;
+        setTimeout(() => showToast('🏟️ 島のはしに、ボスラッシュの闘技場への門が開いた！（あれた門が紫に光っている）'), 4500);
+      }
+    }
+
+    const rushInside = () => !!rushArena && currentDim === SKY &&
+      (lairAt(camera.position.x, camera.position.y - player.eye, camera.position.z) || {}).key === RUSH_LAIR_KEY;
+
+    function spawnRushBoss(type) {
+      const a = rushArena;
+      const lair = a.lair;
+      const def = MOB_DEFS[type];
+      // 回復の結晶は、ボスが変わるたびに元にもどす
+      lair.crystals.forEach(c => { if (getBlock(c.x, c.y, c.z) !== DRAGON_CRYSTAL) replaceBlock(c.x, c.y, c.z, DRAGON_CRYSTAL); });
+      const y = a.y + 0.6 + (def.dragon ? 6 : 0);
+      boss = createMob(type, a.x, y, a.z - 7);
+      boss.maxHealth = boss.health;
+      boss.lair = lair;
+      boss.rush = true;
+      boss.enraged = false;
+      boss.poundTimer = 4; boss.windup = 0; boss.throwTimer = 3;
+      boss.attackTimer = 1.5; boss.specialTimer = 4; boss.summonTimer = type === 'shadow_golem' ? 6 : 10; boss.leapTimer = 3;
+      boss.phase = 'air'; boss.phaseTimer = DRAGON_AIR_TIME; boss.orbit = 0; boss.calledBlazes = false;
+      boss.fightSeconds = 0;
+      noteMobSeen(type);
+      playSound('roar');
+      updateBossBar(boss);
+    }
+
+    function abortRush(announce) {
+      if (!rushRun) return;
+      rushRun = null;
+      rushHud.hidden = true;
+      if (boss && boss.rush) {
+        mobs.filter(m => m.minionOf === boss).forEach(m => removeMob(m));
+        removeMob(boss);
+        boss = null;
+        bossBar.hidden = true;
+      }
+      if (announce) showToast('🏟️ ボスラッシュは、とちゅうでおしまい。また入ればさいしょから');
+    }
+
+    function onRushBossDefeated(mob) {
+      boss = null;
+      bossBar.hidden = true;
+      mobs.filter(m => m.minionOf === mob).forEach(m => killMob(m));
+      const center = mob.group.position.clone().add(new THREE.Vector3(0, 1.5, 0));
+      spawnParticles(center, 0xffffff, 60, 10);
+      spawnParticles(center, 0xffd700, 40, 8);
+      playSound('explosion');
+      addXp(40);
+      if (!rushRun) return;
+      rushRun.stage++;
+      if (rushRun.stage < RUSH_ORDER.length) {
+        rushRun.state = 'rest';
+        rushRun.timer = RUSH_REST;
+        healPlayer(Math.ceil(player.maxHealth / 2));
+        stats.rush.bestStage = Math.max(stats.rush.bestStage || 0, rushRun.stage);
+        showToast(`🏟️ ${rushRun.stage} / ${RUSH_ORDER.length} 体目をたおした！ ${RUSH_REST} 秒やすめるよ（体力が半分回復）`);
+        return;
+      }
+      // ぜんぶたおした！
+      const total = Math.round(rushRun.time);
+      const r = stats.rush;
+      const first = !r.clears;
+      const newBest = r.best === null || total < r.best;
+      r.clears++;
+      r.last = total;
+      r.bestStage = RUSH_ORDER.length;
+      if (newBest) r.best = total;
+      rushRun = null;
+      rushIdle = true;
+      rushHud.hidden = true;
+      giveOrDrop('diamond', first ? 24 : 8);
+      giveOrDrop('emerald', first ? 24 : 8);
+      giveOrDrop('golden_apple', first ? 6 : 2);
+      if (first) giveSpecial('enchanted_book', { thunder: 2 });
+      addXp(300);
+      playSound('levelup');
+      showToast(`🏆 ボスラッシュ、ぜんぶたおした！ ⏱️ ${formatDuration(total)}${newBest ? '（自己ベスト！）' : `（ベスト ${formatDuration(r.best)}）`}`);
+      checkAchievements();
+      saveGame();
+    }
+
+    function updateRush(delta) {
+      if (!rushArena) return;
+      const inside = rushInside();
+      if (!inside) {
+        rushIdle = false;
+        if (rushRun) abortRush(true);
+        return;
+      }
+      if (!rushRun) {
+        if (rushIdle || boss || !lairsDefeated.sky_king) return;
+        rushRun = { stage: 0, time: 0, state: 'countdown', timer: RUSH_COUNTDOWN };
+        showToast(`🏟️ ボスラッシュ！ ぜんぶで ${RUSH_ORDER.length} 体。${RUSH_COUNTDOWN} 秒後にはじまるよ`);
+      }
+      if (rushRun.state !== 'countdown') rushRun.time += delta;
+      if (rushRun.state === 'countdown' || rushRun.state === 'rest') {
+        rushRun.timer -= delta;
+        if (rushRun.timer <= 0) {
+          rushRun.state = 'fight';
+          spawnRushBoss(RUSH_ORDER[rushRun.stage]);
+          showToast(`⚔️ ${rushRun.stage + 1} / ${RUSH_ORDER.length} 体目: ${MOB_DEFS[RUSH_ORDER[rushRun.stage]].name}！`);
+        }
+      }
+      const label = rushRun.state === 'countdown' ? `はじまるまで ${Math.ceil(rushRun.timer)}`
+        : rushRun.state === 'rest' ? `つぎのボスまで ${Math.ceil(rushRun.timer)}` : 'たたかい中';
+      const best = stats.rush.best === null ? '' : `　🥇 ベスト ${formatDuration(stats.rush.best)}`;
+      rushHud.textContent = `🏟️ ボスラッシュ ${Math.min(rushRun.stage + 1, RUSH_ORDER.length)}/${RUSH_ORDER.length}　⏱️ ${formatDuration(rushRun.time)}　${label}${best}`;
+      rushHud.hidden = false;
     }
 
     function onBossDefeated(mob) {
@@ -15320,6 +15548,7 @@
       });
       buildSkyArena(big);
       buildSkyCastle(); // いちばん最後（前からのワールドの島がずれないように）
+      planRushArena();  // ボスラッシュの闘技場の場所だけ決める（乱数は使わない。作るのは天空の王をたおしたあと）
 
       // チェストの中身を入れる（天空の島の storageChests は今ここにある）
       structureLoot.splice(lootFrom).forEach(({ key, items }) => {
@@ -15648,6 +15877,7 @@
           if (getBlock(g.x, g.y + 1, g.z) !== SKY_GATEWAY) replaceBlock(g.x, g.y + 1, g.z, SKY_GATEWAY);
         });
       }
+      if (lairsDefeated.sky_king) openRushArena(); // 天空の王をたおしたワールドは、闘技場の門も開けておく
       const a = skyArrival;
       for (let dx = -2; dx <= 2; dx++) {
         for (let dz = -2; dz <= 2; dz++) {
@@ -15864,7 +16094,8 @@
     function useGateway() {
       const px = camera.position.x;
       const pz = camera.position.z;
-      const g = skyGateways.reduce((a, b) => (Math.hypot(b.x - px, b.z - pz) < Math.hypot(a.x - px, a.z - pz) ? b : a), skyGateways[0]);
+      const all = rushArena && lairsDefeated.sky_king ? [...skyGateways, ...rushArena.gateways] : skyGateways;
+      const g = all.reduce((a, b) => (Math.hypot(b.x - px, b.z - pz) < Math.hypot(a.x - px, a.z - pz) ? b : a), all[0]);
       if (!g) return;
       arriveAt(g.to.x, g.to.y - 0.5, g.to.z);
       spawnParticles(camera.position.clone(), 0xb070ff, 30, 4);
@@ -17104,7 +17335,7 @@
         updateCircuits(delta);
         updatePets(delta);
         updateAtmosphere(delta);
-        if (!IS_CREATIVE) { updateBossTrigger(); updateLairTrigger(); }
+        if (!IS_CREATIVE) { updateBossTrigger(); updateLairTrigger(); updateRush(delta); }
         updateBossEffects(delta);
         updateMap(delta);
         updateDroppedItems(delta);
@@ -17178,6 +17409,7 @@
       { id: 'boss_forest_giant', emoji: '🌳', name: '森の巨人をたおした', desc: '森の奥の巨木の中で、森の巨人をたおす', check: () => !!lairsDefeated.forest_giant },
       { id: 'boss_ice_queen', emoji: '❄️', name: '氷の女王をたおした', desc: '雪原の地下の氷の城で、氷の女王をたおす', check: () => !!lairsDefeated.ice_queen },
       { id: 'boss_dragon', emoji: '🐉', name: 'ドラゴンスレイヤー', desc: '異世界のドラゴンをたおす', check: () => !!lairsDefeated.nether_dragon },
+      { id: 'rush_clear', emoji: '🏟️', name: 'ボスラッシュ制覇', desc: '天空の闘技場で、ボスを全員つづけてたおす', check: () => !!(stats.rush && stats.rush.clears >= 1) },
       { id: 'boss_all', emoji: '👑', name: 'ボスマスター', desc: 'ボスをぜんぶたおす', check: () => bossesDefeated.every(Boolean) && Object.keys(LAIRS).every(key => lairsDefeated[key]) },
       { id: 'speed_golem', emoji: '⏱️', name: 'スピードファイター', desc: 'ゴーレムを 2 分以内にたおす', check: () => !!bossRecord('golem') && bossRecord('golem').fight <= 120 },
       { id: 'blood_moon', emoji: '🔴', name: '赤い月を生きのびた', desc: '赤い月の夜を朝まで生きのびる', check: () => (stats.bloodMoonsSurvived || 0) >= 1 },
@@ -18022,6 +18254,7 @@
         get sitesFoundNow() { return sitesFound; },
         get spawnPoint() { return spawnPoint; },
         get boss() { return boss; },
+        get rushArena() { return rushArena; }, get rushRun() { return rushRun; }, RUSH_ORDER, openRushArena, updateRush, planRushArena, rushInside, useGateway,
         get bossesDefeated() { return bossesDefeated; },
         spawnAnimals: updateAnimalSpawning,
         spawnBats: updateBatSpawning,
