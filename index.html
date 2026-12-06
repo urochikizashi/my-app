@@ -505,6 +505,30 @@
       pointer-events: none;
       white-space: nowrap;
     }
+    #compass-hud {
+      position: absolute;
+      top: 196px;
+      right: 16px;
+      width: 162px;
+      padding: 6px 4px;
+      box-sizing: border-box;
+      text-align: center;
+      background: rgba(0, 0, 0, 0.55);
+      border: 2px solid rgba(255, 255, 255, 0.6);
+      border-radius: 6px;
+      color: #fff;
+      font-size: 13px;
+      font-weight: bold;
+      text-shadow: 1px 1px 2px #000;
+      z-index: 10;
+      pointer-events: none;
+    }
+    #compass-arrow {
+      font-size: 34px;
+      line-height: 38px;
+      color: #ff5a5a;
+      display: inline-block;
+    }
     #boss-health {
       margin-top: 4px;
       height: 12px;
@@ -1074,6 +1098,11 @@
     <div id="boss-health"><div id="boss-health-fill"></div></div>
   </div>
   <div id="rush-hud" hidden></div>
+  <div id="compass-hud" hidden>
+    <div id="compass-facing">N</div>
+    <div id="compass-arrow">⬆</div>
+    <div id="compass-label"></div>
+  </div>
   <div id="player-hand">✊</div>
 
   <div id="water-overlay"></div>
@@ -4945,6 +4974,7 @@
         skyTrips: 0, gameCleared: 0, // 天空の島
         rush: { clears: 0, best: null, last: null, bestStage: 0 }, // ボスラッシュ（best: いちばん速い秒数）
         fishCaught: 0, // 釣り
+        compassTarget: 'bed', compassMark: null, // 羅針盤（目印は { x, y, z, dim }）
         bossRecords: {},   // 敵の種類 -> { fight: 戦った秒数(いちばん速い), at: 最初にたおしたときの遊んだ秒数, times: たおした回数, last: 前回の秒数 }
         achievements: {}   // 実績の id -> 手に入れたときの遊んだ秒数
       };
@@ -11522,6 +11552,105 @@
     }
 
 
+
+    /* --- Compass (羅針盤) --- */
+    // 持ち物（ホットバーかカバン）に羅針盤があると、右上に「いま向いている方角」と「目的地を指す矢印と、きょり」が出る。
+    // 北は地図の上（-Z）、東は右（+X）。右クリックで目的地をつぎへ。しゃがみ（Shift）+ 右クリックで、いまの場所を「📍 目印」（拠点）にする。
+    // 目的地: ベッド / スタート地点 / 宝の地図の宝 / いちばん近い村 / 目印。いる世界で意味がないものは飛ばす
+    // （表の世界のベッド・スタート・村・宝は、異世界などでは出ない）。選んだ目的地と目印は stats に入れてセーブする
+    const compassHud = document.getElementById('compass-hud');
+    const compassFacing = document.getElementById('compass-facing');
+    const compassArrow = document.getElementById('compass-arrow');
+    const compassLabel = document.getElementById('compass-label');
+    const COMPASS_TARGETS = ['bed', 'start', 'treasure', 'village', 'mark'];
+    const COMPASS_NAMES = { bed: '🛏️ ベッド', start: '🏠 スタート地点', treasure: '🗺️ 宝', village: '🏘️ 村', mark: '📍 目印' };
+
+    function hasCompass() {
+      for (let i = 0; i < usableSlots(); i++) if (inventory[i] && inventory[i].id === 'compass') return true;
+      return false;
+    }
+
+    // 目的地の場所（無ければ null）
+    function compassPoint(kind) {
+      if (kind === 'mark') {
+        const m = stats.compassMark;
+        return m && m.dim === currentDim ? { x: m.x, z: m.z } : null;
+      }
+      if (currentDim !== OVERWORLD) return null;
+      if (kind === 'bed') return spawnPoint && (BLOCKS[getBlock(spawnPoint.x, spawnPoint.y - 0.5, spawnPoint.z)] || {}).bed ? { x: spawnPoint.x, z: spawnPoint.z } : null;
+      if (kind === 'start') return { x: 0, z: 0 };
+      if (kind === 'treasure') return treasure ? { x: treasure.x, z: treasure.z } : null;
+      if (kind === 'village') {
+        let best = null;
+        villages.forEach(v => {
+          const d = Math.hypot(v.x - camera.position.x, v.z - camera.position.z);
+          if (v.x !== undefined && (!best || d < best.d)) best = { x: v.x, z: v.z, d };
+        });
+        return best;
+      }
+      return null;
+    }
+
+    function compassTargetNow() {
+      let kind = COMPASS_TARGETS.includes(stats.compassTarget) ? stats.compassTarget : 'bed';
+      for (let n = 0; n < COMPASS_TARGETS.length; n++) {
+        const point = compassPoint(kind);
+        if (point) return { kind, point };
+        kind = COMPASS_TARGETS[(COMPASS_TARGETS.indexOf(kind) + 1) % COMPASS_TARGETS.length];
+      }
+      return null;
+    }
+
+    function useCompass() {
+      if (keys.sneak) {
+        stats.compassMark = { x: Math.round(camera.position.x), y: Math.round(camera.position.y - player.eye), z: Math.round(camera.position.z), dim: currentDim };
+        stats.compassTarget = 'mark';
+        playSound('ore');
+        showToast(`📍 ここを目印（拠点）にした！ 羅針盤の矢印が、ここを指すよ（X ${stats.compassMark.x}, Z ${stats.compassMark.z}）`);
+        return;
+      }
+      const now = compassTargetNow();
+      let kind = now ? now.kind : stats.compassTarget;
+      for (let n = 0; n < COMPASS_TARGETS.length; n++) {
+        kind = COMPASS_TARGETS[(COMPASS_TARGETS.indexOf(kind) + 1) % COMPASS_TARGETS.length];
+        if (compassPoint(kind)) break;
+      }
+      stats.compassTarget = kind;
+      playSound('ore');
+      showToast(compassPoint(kind) ? `🧭 目的地: ${COMPASS_NAMES[kind]}` : '🧭 ここには指す場所が無い（しゃがんで右クリックで「目印」をつけよう）');
+    }
+
+    const facingName = yaw => ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(((yaw % 360) + 360) % 360 / 45) % 8];
+    function updateCompass() {
+      const has = hasCompass();
+      compassHud.hidden = !has;
+      if (!has) return;
+      const dir = new THREE.Vector3();
+      camera.getWorldDirection(dir);
+      const fl = Math.hypot(dir.x, dir.z) || 1;
+      const fx = dir.x / fl;
+      const fz = dir.z / fl;
+      // 北(-Z) を 0 度、東(+X) を 90 度としたときの、いまの向き
+      const yaw = Math.atan2(fx, -fz) * 180 / Math.PI;
+      const facing = `${facingName(yaw)}（${Math.round(((yaw % 360) + 360) % 360)}°）`;
+      if (compassFacing.textContent !== facing) compassFacing.textContent = facing;
+      const now = compassTargetNow();
+      if (!now) {
+        compassArrow.style.opacity = '0.25';
+        compassLabel.textContent = 'しゃがんで右クリックで 📍 目印';
+        return;
+      }
+      const dx = now.point.x - camera.position.x;
+      const dz = now.point.z - camera.position.z;
+      const dist = Math.hypot(dx, dz);
+      // 右むき = (-fz, fx)
+      const rel = Math.atan2(dx * -fz + dz * fx, dx * fx + dz * fz);
+      compassArrow.style.opacity = '1';
+      compassArrow.style.transform = `rotate(${rel}rad)`;
+      const label = `${COMPASS_NAMES[now.kind]} ${dist < 3 ? 'ここ！' : `${Math.round(dist)} m`}`;
+      if (compassLabel.textContent !== label) compassLabel.textContent = label;
+    }
+
     /* --- Boss Rush (ボスラッシュの闘技場) --- */
     // 天空の王をたおすと、天空の島のはしに門が開く。行き先は、空にうかぶ黒曜石の闘技場。
     // 中に入ると 6 秒後にはじまり、今までのボスが 1 体ずつ出てくる（たおすと 8 秒やすめて次のボス）。
@@ -12289,6 +12418,7 @@
         return throwSkyEye();
       }
       if (item.kind === 'tmap') return readTreasureMap();
+      if (item.kind === 'compass') return useCompass();
       if (item.kind === 'pearl') return throwPearl();
 
       // 小麦を持って動物を右クリックすると、えさをあげられる
@@ -12768,6 +12898,7 @@
       king: { name: '天空王のそろい', desc: '空中でもう 1 回ジャンプできる（2 段ジャンプ）' }
     };
     ITEMS.glider = { name: 'グライダー（つばさ）', kind: 'wings', color: '#e8f0ff', emoji: '🪽', stack: 1 };
+    ITEMS.compass = { name: '羅針盤', kind: 'compass', color: '#c8b070', emoji: '🧭', stack: 1 };
     ITEMS.magic_wand = { name: '魔法の杖', kind: 'wand', color: '#c08aff', emoji: '🪄', stack: 1, durability: 400 };
     ITEMS.planks_stairs = { name: '木の階段', kind: 'block', block: STAIR_BASE, stairItem: true, color: '#b8894f', emoji: '🪜' };
     ITEMS.stone_stairs = { name: '石の階段', kind: 'block', block: STAIR_BASE + 4, stairItem: true, color: '#808080', emoji: '🪜' };
@@ -13137,6 +13268,7 @@
       // 羊毛は染料で色を変えられる(白い羊毛 + 染料)
       ...['red', 'yellow', 'blue', 'green', 'black'].map(k => shapeless(`wool_${k}`, 1, ['wool_white', `${k}_dye`])),
       shaped('glider', 1, ['FKF', 'FXF', 'F.F'], { F: 'feather', K: 'stick', X: 'string' }),
+      shaped('compass', 1, ['.I.', 'IGI', '.I.'], { I: 'iron', G: 'gold' }),
       shaped('magic_wand', 1, ['..D', '.K.', 'K..'], { D: 'diamond', K: 'stick' }),
       shaped('planks_stairs', 4, ['P..', 'PP.', 'PPP'], { P: 'planks' }),
       shaped('stone_stairs', 4, ['S..', 'SS.', 'SSS'], { S: 'stone' }),
@@ -13939,7 +14071,7 @@
         if (k === 'sword' || k === 'bow' || def.trident) return 'weapon';
         if (k === 'armor') return 'armor';
         if (k === 'food' || k === 'potion' || k === 'seeds') return 'food';
-        if (k === 'pickaxe' || k === 'hoe' || k === 'bucket' || k === 'shield' || k === 'wings' || k === 'wand' || k === 'igniter' || k === 'bag' || k === 'tmap') return 'tool';
+        if (k === 'pickaxe' || k === 'hoe' || k === 'bucket' || k === 'shield' || k === 'wings' || k === 'wand' || k === 'igniter' || k === 'bag' || k === 'tmap' || k === 'compass') return 'tool';
         return 'other';
       };
       const CREATIVE_TABS = [['all', 'ぜんぶ'], ['block', '🧱 ブロック'], ['tool', '⛏️ 道具'], ['weapon', '⚔️ 武器'], ['armor', '🛡️ 防具'], ['food', '🍖 食べ物'], ['other', '✨ ざいりょう']];
@@ -17347,6 +17479,7 @@
         updateThrownEyes(delta);
         updatePearls(delta);
         updateStats(delta);
+        updateCompass();
 
         torchLightTimer -= delta;
         if (torchLightTimer <= 0) {
@@ -17763,7 +17896,7 @@
       ['🔩 材料', def => def.kind === 'material'],
       ['🍖 食べ物', def => def.kind === 'food'],
       ['⚔️ 武器と防具', def => def.kind === 'sword' || def.kind === 'armor' || def.kind === 'wand' || def.kind === 'wings'],
-      ['🧰 道具', def => ['pickaxe', 'hoe', 'bow', 'shield', 'bucket', 'bag', 'igniter', 'bottle', 'seeds', 'book', 'eye', 'pearl', 'tmap'].includes(def.kind)],
+      ['🧰 道具', def => ['pickaxe', 'hoe', 'bow', 'shield', 'bucket', 'bag', 'igniter', 'bottle', 'seeds', 'book', 'eye', 'pearl', 'tmap', 'compass'].includes(def.kind)],
       ['🧪 ポーション', def => def.kind === 'potion']
     ];
     function renderItemsTab() {
@@ -18254,6 +18387,7 @@
         get sitesFoundNow() { return sitesFound; },
         get spawnPoint() { return spawnPoint; },
         get boss() { return boss; },
+        useCompass, updateCompass, compassTargetNow, hasCompass,
         get rushArena() { return rushArena; }, get rushRun() { return rushRun; }, RUSH_ORDER, openRushArena, updateRush, planRushArena, rushInside, useGateway,
         get bossesDefeated() { return bossesDefeated; },
         spawnAnimals: updateAnimalSpawning,
