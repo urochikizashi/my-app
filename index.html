@@ -1289,6 +1289,7 @@
     <h1>YOU DIED!</h1>
     <p style="font-size: 20px;">敵に倒されてしまいました…</p>
     <button class="btn-main" id="respawn-btn">リスポーン (復活する)</button>
+    <button class="btn-main" id="hardcore-btn" hidden>ワールドをえらぶ画面へ</button>
   </div>
 
   <script type="module">
@@ -3279,11 +3280,11 @@
     function loadWorldsMeta() {
       try {
         const meta = JSON.parse(localStorage.getItem(WORLDS_KEY));
-        if (meta && meta.current >= 1 && meta.current <= SAVE_SLOTS) return { current: meta.current, names: meta.names || {}, modes: meta.modes || {} };
+        if (meta && meta.current >= 1 && meta.current <= SAVE_SLOTS) return { current: meta.current, names: meta.names || {}, modes: meta.modes || {}, graves: meta.graves || {} };
       } catch (e) {
         // 読めなければ、はじめてと同じ
       }
-      return { current: 1, names: {}, modes: {} };
+      return { current: 1, names: {}, modes: {}, graves: {} };
     }
     const worldsMeta = loadWorldsMeta();
     const currentSlot = worldsMeta.current;
@@ -3291,6 +3292,9 @@
     // クリエイティブモード(2026-12-05): ブロックが使い放題・空を飛べる・敵が出ない・ダメージを受けない。建物作り用。
     // どのワールドがクリエイティブかは worldsMeta.modes に書く(セーブの中身は同じ形のまま)
     const IS_CREATIVE = worldsMeta.modes[currentSlot] === 'creative';
+    // ハードコアモード(2026-12-06): 1 回たおれたら、そのワールドは消える(復活できない)。ワールドを作るときにえらぶ。
+    // 消えたワールドは worldsMeta.graves[スロット] に「お墓」(名前・何日目・遊んだ時間)だけ残る
+    const IS_HARDCORE = worldsMeta.modes[currentSlot] === 'hardcore';
     // 版 6 で異世界を足した。版 5 のセーブもそのまま読める（表の世界として引きつぎ、異世界はまだ無いあつかい）
     const SAVE_VERSION = 6;
     const READABLE_SAVES = [5, 6];
@@ -6791,9 +6795,33 @@
         bumpStat('deaths');
         if (bloodMoon.active) bloodMoon.failed = true; // 赤い月のほうびは無し
         controls.unlock();
+        if (IS_HARDCORE) onHardcoreDeath();
         gameOverScreen.style.display = 'flex';
       }
     }
+
+    // ハードコア: たおれたら、ワールドのセーブを消す(おしまい)。お墓だけ残して、えらぶ画面へ
+    function onHardcoreDeath() {
+      const play = Math.round(stats.playSeconds || 0);
+      worldsMeta.graves[currentSlot] = { name: worldsMeta.names[currentSlot] || `ワールド ${currentSlot}`, day: dayCount, play, kills: killCount, at: Date.now() };
+      delete worldsMeta.modes[currentSlot];
+      delete worldsMeta.names[currentSlot];
+      saveDisabled = true; // もう書かない(ページを閉じるときのセーブでよみがえらないように)
+      try {
+        localStorage.removeItem(SAVE_KEY);
+        localStorage.setItem(WORLDS_KEY, JSON.stringify(worldsMeta));
+      } catch (e) {
+        // 保存場所が使えなければ、消せないだけ
+      }
+      gameOverScreen.querySelector('h1').textContent = '💀 GAME OVER';
+      gameOverScreen.querySelector('p').textContent = `ハードコア: ${dayCount} 日目まで生きのびた（⏱️ ${formatDuration(play)}・敵を ${killCount} 体たおした）。このワールドは消えました…`;
+      respawnBtn.hidden = true;
+      document.getElementById('hardcore-btn').hidden = false;
+    }
+    document.getElementById('hardcore-btn').addEventListener('click', () => {
+      saveDisabled = true;
+      location.reload();
+    });
 
     function setPlayerOnFire(seconds) {
       if (player.fireResistTimer > 0) return;
@@ -14462,7 +14490,7 @@
       const pickaxe = heldPickaxeName();
       const pocket = pickaxe ? null : pocketPickaxe();
       const pickaxeText = pickaxe || (pocket ? `${pocket.name}（手に持つと使える）` : 'ツルハシなし');
-      gearDisplay.textContent = `🛡️ ${armorText} ／ ⛏️ ${pickaxeText}${wandHudText()}${IS_CREATIVE ? ' ／ 🎨 クリエイティブ（スペース 2 回で飛ぶ）' : ''}`;
+      gearDisplay.textContent = `🛡️ ${armorText} ／ ⛏️ ${pickaxeText}${wandHudText()}${IS_CREATIVE ? ' ／ 🎨 クリエイティブ（スペース 2 回で飛ぶ）' : ''}${IS_HARDCORE ? ' ／ 💀 ハードコア（1 回たおれたら終わり）' : ''}`;
 
       if (inventoryOpen) refreshScreen();
     }
@@ -18645,17 +18673,20 @@
         } else if (info || current) {
           detail = info
             ? `📅 ${info.day} 日目　⏱️ ${formatDuration(info.play)}　${info.where}　🗺️ ${info.size}×${info.size}${info.cleared ? '　🐲クリア' : ''}${info.king ? '　👑' : ''}<br>💾 ${new Date(info.savedAt).toLocaleString('ja-JP')}`
-            : 'まだセーブしていない、新しいワールド';
+            : worldsMeta.graves[n] ? `☠️ 「${escapeHtml(worldsMeta.graves[n].name)}」はハードコアで終わった（${worldsMeta.graves[n].day} 日目・⏱️ ${formatDuration(worldsMeta.graves[n].play)}・敵 ${worldsMeta.graves[n].kills} 体）。あそぶと新しいワールドになる` : 'まだセーブしていない、新しいワールド';
           if (worldsMeta.modes[n] === 'creative') detail = `🎨 クリエイティブ　${detail}`;
+          if (worldsMeta.modes[n] === 'hardcore') detail = `💀 ハードコア　${detail}`;
           buttons = `${current
             ? '<button class="btn-sub btn-play" data-act="continue">▶ このワールドであそぶ</button>'
             : `<button class="btn-sub btn-play" data-act="play" data-slot="${n}">▶ あそぶ</button>`}
             <button class="btn-sub" data-act="rename" data-slot="${n}">✏️ 名前</button>
             <button class="btn-sub btn-danger" data-act="delete" data-slot="${n}">🗑️ 消す</button>`;
         } else {
-          detail = '（からっぽ）';
+          const grave = worldsMeta.graves[n];
+          detail = grave ? `☠️ 「${escapeHtml(grave.name)}」はハードコアで終わった（${grave.day} 日目・⏱️ ${formatDuration(grave.play)}・敵 ${grave.kills} 体）` : '（からっぽ）';
           buttons = `<button class="btn-sub" data-act="create" data-slot="${n}">🆕 新しいワールドを作る</button>
-            <button class="btn-sub" data-act="create-creative" data-slot="${n}">🎨 クリエイティブで作る</button>`;
+            <button class="btn-sub" data-act="create-creative" data-slot="${n}">🎨 クリエイティブで作る</button>
+            <button class="btn-sub btn-danger" data-act="create-hardcore" data-slot="${n}">💀 ハードコアで作る</button>`;
         }
         rows.push(`<div class="world-row${current ? ' current' : ''}${info || current ? '' : ' empty'}">
           <div class="world-info"><div class="world-name">${n}. ${info || current ? name : '空きスロット'}${current ? '　<span style="color:#55ff55;font-size:13px">← いまのワールド</span>' : ''}</div>
@@ -18707,13 +18738,17 @@
         closeWorlds();
       } else if (act === 'play') {
         switchWorld(n);
-      } else if (act === 'create' || act === 'create-creative') {
+      } else if (act === 'create' || act === 'create-creative' || act === 'create-hardcore') {
         const creative = act === 'create-creative';
-        const name = prompt(creative ? '新しいクリエイティブワールドの名前は？（ブロック使い放題・空を飛べる・敵が出ない）' : '新しいワールドの名前は？', creative ? `つくるワールド ${n}` : `ワールド ${n}`);
+        const hardcore = act === 'create-hardcore';
+        if (hardcore && !confirm('💀 ハードコアモード\n1 回たおれたら、このワールドは消えて、もどせません。\nほんとうに作りますか？')) return;
+        const name = prompt(creative ? '新しいクリエイティブワールドの名前は？（ブロック使い放題・空を飛べる・敵が出ない）' : hardcore ? '新しいハードコアワールドの名前は？（1 回たおれたら終わり）' : '新しいワールドの名前は？', creative ? `つくるワールド ${n}` : hardcore ? `ハードコア ${n}` : `ワールド ${n}`);
         if (name === null) return;
         worldsMeta.names[n] = name.trim().slice(0, 24) || `ワールド ${n}`;
         if (creative) worldsMeta.modes[n] = 'creative';
+        else if (hardcore) worldsMeta.modes[n] = 'hardcore';
         else delete worldsMeta.modes[n];
+        delete worldsMeta.graves[n];
         switchWorld(n);
       } else if (act === 'rename') {
         const name = prompt('ワールドの名前を変える', worldName(n));
@@ -18735,6 +18770,7 @@
         }
         delete worldsMeta.names[n];
         delete worldsMeta.modes[n];
+        delete worldsMeta.graves[n];
         storeWorldsMeta();
         if (current) {
           saveDisabled = true;
@@ -19010,7 +19046,7 @@
       };
       // 2026-12-05 追加のテスト用フック
       Object.assign(window.game, {
-        BLOCKS, keys, IS_CREATIVE, hasGlider, castWand, cycleWandSpell, updateFireballs, WAND_SPELLS, spendXp, totalXp, fireballs, healPlayer, placeHeldBlock, targetPlaceCell, lookDirection, get selectedSlot() { return selectedSlot; }, getEyeInfo: () => ({ eye: player.eye })
+        BLOCKS, keys, IS_CREATIVE, IS_HARDCORE, onHardcoreDeath, worldsMeta, hasGlider, castWand, cycleWandSpell, updateFireballs, WAND_SPELLS, spendXp, totalXp, fireballs, healPlayer, placeHeldBlock, targetPlaceCell, lookDirection, get selectedSlot() { return selectedSlot; }, getEyeInfo: () => ({ eye: player.eye })
       });
     }
 
