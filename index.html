@@ -6901,6 +6901,7 @@
       player.poisonTimer = 0;
       player.burnTimer = 0;
       if (ridingCart) dismountCart(true);
+      reelInFishing(true);
       abortRush(false); // ボスラッシュの途中で倒されたら、さいしょから
       // ボス戦の途中で倒されたら、ボスは眠りにもどる（また部屋に入ると目覚める）
       if (boss) {
@@ -11594,6 +11595,162 @@
 
 
 
+
+    /* --- Fishing (釣り) --- */
+    // 釣りざおを持って、水を見て右クリックでウキをなげる。しばらく待つと、ウキがぴくぴく沈んで「かかった！」。
+    // その 1.2 秒のあいだにもう一度右クリックで釣り上げる（はやすぎ・おそすぎだと、にげられる）。
+    // つれるもの: 魚(生の魚・サケ)・ガラクタ(棒・糸・骨・腐った肉・革ではなく羽根)・宝(ダイヤ・エメラルド・金のりんごなど)・たまにエンチャントの本。
+    // 近く(7 マス)から出ると糸が切れる。雨だと早くかかる。ざおは 1 回釣るたびにへる
+    const FISH_WAIT = [4, 11];      // かかるまでの秒数
+    const FISH_BITE_WINDOW = 1.2;    // 「かかった！」から、にげるまで
+    const FISH_RANGE = 8;            // 投げられる(つながっていられる)きょり
+    let fishing = null;              // { x, y, z (ウキのいる水のマス), state: 'wait' | 'bite', timer, bob }
+    const bobberGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
+    const bobberMesh = new THREE.Mesh(bobberGeo, new THREE.MeshBasicMaterial({ color: 0xe03030 }));
+    const bobberTop = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.16), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    bobberTop.position.y = 0.12;
+    bobberMesh.add(bobberTop);
+    bobberMesh.visible = false;
+    scene.add(bobberMesh);
+    const fishLineGeo = new THREE.BufferGeometry();
+    const fishLinePos = new Float32Array(6);
+    fishLineGeo.setAttribute('position', new THREE.BufferAttribute(fishLinePos, 3));
+    const fishLine = new THREE.Line(fishLineGeo, new THREE.LineBasicMaterial({ color: 0xffffff }));
+    fishLine.frustumCulled = false;
+    fishLine.visible = false;
+    scene.add(fishLine);
+
+    // [重さ, 種類, id, 数 / 本の力]。重さの合計のなかから 1 つえらぶ
+    const FISH_LOOT = [
+      [50, 'fish', 'raw_fish', [1, 1]],
+      [20, 'fish', 'salmon', [1, 1]],
+      [6, 'fish', 'cooked_fish', [1, 1]],
+      [4, 'junk', 'stick', [1, 3]],
+      [4, 'junk', 'string', [1, 2]],
+      [3, 'junk', 'bone', [1, 2]],
+      [3, 'junk', 'rotten_meat', [1, 1]],
+      [3, 'junk', 'feather', [1, 3]],
+      [2, 'junk', 'ink_sac', [1, 2]],
+      [2, 'treasure', 'emerald', [1, 3]],
+      [1.5, 'treasure', 'gold', [2, 4]],
+      [1.2, 'treasure', 'golden_apple', [1, 1]],
+      [1, 'treasure', 'diamond', [1, 2]],
+      [0.6, 'treasure', 'heart_of_sea', [1, 1]],
+      [3, 'book', 'enchanted_book', null]
+    ];
+
+    function rollFishLoot() {
+      const total = FISH_LOOT.reduce((sum, e) => sum + e[0], 0);
+      let r = Math.random() * total;
+      let pick = FISH_LOOT[0];
+      for (const e of FISH_LOOT) {
+        r -= e[0];
+        if (r <= 0) { pick = e; break; }
+      }
+      const [, kind, id, range] = pick;
+      if (kind === 'book') {
+        const [ench] = BOOK_OFFERS[Math.floor(Math.random() * BOOK_OFFERS.length)];
+        return { kind, id, ench };
+      }
+      return { kind, id, count: rand(range[0], range[1]) };
+    }
+
+    function reelInFishing(silent) {
+      if (!fishing) return;
+      fishing = null;
+      bobberMesh.visible = false;
+      fishLine.visible = false;
+      if (!silent) playSound('place');
+    }
+
+    function useFishingRod() {
+      // 釣っているとき: かかっていれば釣り上げる。まだなら、ひきもどす
+      if (fishing) {
+        if (fishing.state === 'bite') {
+          catchFish();
+        } else {
+          reelInFishing();
+          showToast('🎣 ウキをひきもどした（まだ何もかかっていなかった）');
+        }
+        return;
+      }
+      // 水を見ているか
+      const hit = raycastBlock(camera.position, lookDirection, FISH_RANGE, true);
+      if (!hit || !isWaterBlock(hit.id)) return showToast('🎣 水を見て右クリックで、ウキをなげるよ');
+      // 水面(いちばん上の水のマス)まであげる
+      let wy = hit.y;
+      while (isWaterBlock(getBlock(hit.x, wy + 1, hit.z))) wy++;
+      if (getBlock(hit.x, wy + 1, hit.z) !== 0) return showToast('🎣 ここはウキがうかばない（水の上があいていないと釣れない）');
+      const wait = FISH_WAIT[0] + Math.random() * (FISH_WAIT[1] - FISH_WAIT[0]);
+      fishing = { x: hit.x, y: wy, z: hit.z, state: 'wait', timer: weather.kind !== 'clear' ? wait * 0.6 : wait, bob: 0 };
+      bobberMesh.position.set(hit.x, wy + 0.4, hit.z);
+      bobberMesh.visible = true;
+      spawnParticles(new THREE.Vector3(hit.x, wy + 0.5, hit.z), 0xbfe6ff, 10, 2);
+      playSound('place');
+      showToast('🎣 ウキをなげた！ ぴくっと沈んだら、もう一度右クリック');
+    }
+
+    function catchFish() {
+      const loot = rollFishLoot();
+      const at = new THREE.Vector3(fishing.x, fishing.y + 1, fishing.z);
+      spawnParticles(at, 0xbfe6ff, 24, 4);
+      reelInFishing(true);
+      playSound('chest');
+      wearItem(selectedSlot);
+      bumpStat('fishCaught');
+      if (loot.kind === 'book') {
+        giveSpecial('enchanted_book', loot.ench);
+        showToast(`📕 なんと、エンチャントの本が釣れた！「${enchText({ ench: loot.ench })}」`);
+        return;
+      }
+      giveOrDrop(loot.id, loot.count);
+      const def = ITEMS[loot.id];
+      const label = loot.kind === 'treasure' ? '✨ 宝だ！' : loot.kind === 'junk' ? '🗑️ ガラクタ…' : '🎣 釣れた！';
+      showToast(`${label} ${def.emoji}${def.name}${loot.count > 1 ? ` ×${loot.count}` : ''}`);
+    }
+
+    function updateFishing(delta) {
+      if (!fishing) return;
+      const held = inventory[selectedSlot];
+      const feetY = camera.position.y - player.eye;
+      // ざおを持ちかえた・はなれすぎた・水がなくなった: 糸が切れる
+      if (!held || held.id !== 'fishing_rod' || Math.hypot(fishing.x - camera.position.x, fishing.z - camera.position.z) > FISH_RANGE + 2 ||
+          !isWaterBlock(getBlock(fishing.x, fishing.y, fishing.z)) || Math.abs(fishing.y - feetY) > 20) {
+        reelInFishing();
+        showToast('🎣 糸が切れた（ざおを持ちかえる・はなれる・水がなくなる、のどれか）');
+        return;
+      }
+      fishing.timer -= delta;
+      fishing.bob += delta;
+      if (fishing.state === 'wait') {
+        bobberMesh.position.y = fishing.y + 0.4 + Math.sin(fishing.bob * 2) * 0.03;
+        if (fishing.timer <= 0) {
+          fishing.state = 'bite';
+          fishing.timer = FISH_BITE_WINDOW;
+          spawnParticles(new THREE.Vector3(fishing.x, fishing.y + 0.6, fishing.z), 0xffffff, 18, 3);
+          playSound('jump');
+          showToast('🐟 かかった！！ いまだ、右クリック！');
+        }
+      } else {
+        bobberMesh.position.y = fishing.y + 0.2 + Math.sin(fishing.bob * 30) * 0.06; // ぴくぴく沈む
+        if (fishing.timer <= 0) {
+          showToast('🐟 にげられた…（もう一度投げてみよう）');
+          fishing.state = 'wait';
+          fishing.timer = FISH_WAIT[0] + Math.random() * (FISH_WAIT[1] - FISH_WAIT[0]);
+        }
+      }
+      // 糸: 手もと(カメラの右下)からウキまで
+      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+      fishLinePos[0] = camera.position.x + right.x * 0.35;
+      fishLinePos[1] = camera.position.y - 0.35;
+      fishLinePos[2] = camera.position.z + right.z * 0.35;
+      fishLinePos[3] = bobberMesh.position.x;
+      fishLinePos[4] = bobberMesh.position.y;
+      fishLinePos[5] = bobberMesh.position.z;
+      fishLineGeo.attributes.position.needsUpdate = true;
+      fishLine.visible = true;
+    }
+
     /* --- Rails & Minecarts (レールとトロッコ) --- */
     // レールは、まわりのレールにつながるように形が自動で変わる(railChanged)。となり(東西南北)に、同じ高さ・1 つ上・1 つ下のレールがあるとつながる。
     // トロッコ: 右クリックで置く(レールの上)・乗る。左クリックで拾う。Shift でおりる。
@@ -12707,6 +12864,7 @@
       if (item.kind === 'tmap') return readTreasureMap();
       if (item.kind === 'compass') return useCompass();
       if (item.kind === 'minecart') return placeMinecart();
+      if (item.kind === 'rod') return useFishingRod();
       if (item.kind === 'pearl') return throwPearl();
 
       // 小麦を持って動物を右クリックすると、えさをあげられる
@@ -13189,6 +13347,9 @@
       king: { name: '天空王のそろい', desc: '空中でもう 1 回ジャンプできる（2 段ジャンプ）' }
     };
     ITEMS.glider = { name: 'グライダー（つばさ）', kind: 'wings', color: '#e8f0ff', emoji: '🪽', stack: 1 };
+    ITEMS.fishing_rod = { name: '釣りざお', kind: 'rod', color: '#a07a44', emoji: '🎣', stack: 1, durability: 64 };
+    ITEMS.salmon = { name: 'サケ', kind: 'food', heal: 3, color: '#e0806a', emoji: '🐟' };
+    ITEMS.cooked_salmon = { name: '焼きザケ', kind: 'food', heal: 8, color: '#d88a50', emoji: '🍣' };
     ITEMS.rail = { name: 'レール', kind: 'block', block: RAIL_X, color: '#a8aab0', emoji: '🛤️' };
     ITEMS.minecart = { name: 'トロッコ', kind: 'minecart', color: '#9aa0aa', emoji: '🛒', stack: 1 };
     ITEMS.compass = { name: '羅針盤', kind: 'compass', color: '#c8b070', emoji: '🧭', stack: 1 };
@@ -13267,7 +13428,7 @@
       power: { name: '射撃ダメージ増加', max: 5, kinds: ['bow'], desc: '矢のダメージ +3' },
       flame: { name: 'フレイム', max: 1, kinds: ['bow'], desc: '矢で敵を燃やす' },
       infinity: { name: '無限', max: 1, kinds: ['bow'], desc: '矢がへらない' },
-      unbreaking: { name: '耐久力', max: 3, kinds: ['sword', 'pickaxe', 'armor', 'bow', 'shield', 'hoe', 'igniter'], desc: 'こわれにくい' },
+      unbreaking: { name: '耐久力', max: 3, kinds: ['sword', 'pickaxe', 'armor', 'bow', 'shield', 'hoe', 'igniter', 'rod'], desc: 'こわれにくい' },
       // ここから下は、覚醒したボスの「伝説の本」でしか手に入らない力（エンチャント台ではつけられない）
       life_steal: { name: '吸血', max: 3, kinds: ['sword'], desc: 'なぐるたびに体力が回復する', special: true },
       thunder: { name: '雷撃', max: 2, kinds: ['sword'], desc: 'ときどき雷が落ちて大ダメージ', special: true },
@@ -13561,6 +13722,7 @@
       // 羊毛は染料で色を変えられる(白い羊毛 + 染料)
       ...['red', 'yellow', 'blue', 'green', 'black'].map(k => shapeless(`wool_${k}`, 1, ['wool_white', `${k}_dye`])),
       shaped('glider', 1, ['FKF', 'FXF', 'F.F'], { F: 'feather', K: 'stick', X: 'string' }),
+      shaped('fishing_rod', 1, ['..K', '.KX', 'K.X'], { K: 'stick', X: 'string' }),
       shaped('rail', 12, ['I.I', 'IKI', 'I.I'], { I: 'iron', K: 'stick' }),
       shaped('minecart', 1, ['I.I', 'III'], { I: 'iron' }),
       shaped('compass', 1, ['.I.', 'IGI', '.I.'], { I: 'iron', G: 'gold' }),
@@ -14366,7 +14528,7 @@
         if (k === 'sword' || k === 'bow' || def.trident) return 'weapon';
         if (k === 'armor') return 'armor';
         if (k === 'food' || k === 'potion' || k === 'seeds') return 'food';
-        if (k === 'pickaxe' || k === 'hoe' || k === 'bucket' || k === 'shield' || k === 'wings' || k === 'wand' || k === 'igniter' || k === 'bag' || k === 'tmap' || k === 'compass' || k === 'minecart') return 'tool';
+        if (k === 'pickaxe' || k === 'hoe' || k === 'bucket' || k === 'shield' || k === 'wings' || k === 'wand' || k === 'igniter' || k === 'bag' || k === 'tmap' || k === 'compass' || k === 'minecart' || k === 'rod') return 'tool';
         return 'other';
       };
       const CREATIVE_TABS = [['all', 'ぜんぶ'], ['block', '🧱 ブロック'], ['tool', '⛏️ 道具'], ['weapon', '⚔️ 武器'], ['armor', '🛡️ 防具'], ['food', '🍖 食べ物'], ['other', '✨ ざいりょう']];
@@ -14485,7 +14647,7 @@
     let storageChests = new Map(); // "x,y,z" -> 24枠
     applyStructureLoot(); // 生成した建物のチェストに中身を入れる（セーブがあればこのあと上書きされる）
     let furnaces = new Map();      // "x,y,z" -> { slots: [焼くもの, 燃料, できたもの], burn: 燃料の残り秒, progress: 焼けた秒 }
-    const SMELTING = { sand: 'glass', wood: 'charcoal', rotten_meat: 'cooked_meat', raw_meat: 'cooked_meat', kelp: 'dried_kelp', raw_fish: 'cooked_fish' };
+    const SMELTING = { sand: 'glass', wood: 'charcoal', rotten_meat: 'cooked_meat', raw_meat: 'cooked_meat', kelp: 'dried_kelp', raw_fish: 'cooked_fish', salmon: 'cooked_salmon' };
     const FUEL_SECONDS = { coal: 32, charcoal: 32, wood: 8, planks: 4, stick: 2, blaze_rod: 96 }; // 1個焼くのに4秒
     const SMELT_TIME = 4;
 
@@ -15371,6 +15533,7 @@
       torchGroup.clear();
       droppedItems.forEach(item => scene.remove(item.mesh));
       [...mobs].forEach(removeMob);
+      reelInFishing(true);
       [...minecarts].forEach(pickUpCart); // トロッコは世界といっしょに動かせないので、持ち物にもどす
       [...arrows].forEach(a => scene.remove(a.mesh));
       arrows.length = 0;
@@ -17759,6 +17922,7 @@
         updateMobs(delta);
         updateRiding();
         updateMinecarts(delta);
+        updateFishing(delta);
         updateParticles(delta);
         updateRaycast();
         updateWeather(delta);
@@ -17840,6 +18004,8 @@
       { id: 'boss_forest_giant', emoji: '🌳', name: '森の巨人をたおした', desc: '森の奥の巨木の中で、森の巨人をたおす', check: () => !!lairsDefeated.forest_giant },
       { id: 'boss_ice_queen', emoji: '❄️', name: '氷の女王をたおした', desc: '雪原の地下の氷の城で、氷の女王をたおす', check: () => !!lairsDefeated.ice_queen },
       { id: 'boss_dragon', emoji: '🐉', name: 'ドラゴンスレイヤー', desc: '異世界のドラゴンをたおす', check: () => !!lairsDefeated.nether_dragon },
+      { id: 'fish_1', emoji: '🎣', name: 'はじめての釣り', desc: '釣りで何か 1 つ釣り上げる', check: () => (stats.fishCaught || 0) >= 1 },
+      { id: 'fish_20', emoji: '🐟', name: '釣り名人', desc: '釣りで 20 こ釣り上げる', check: () => (stats.fishCaught || 0) >= 20 },
       { id: 'rush_clear', emoji: '🏟️', name: 'ボスラッシュ制覇', desc: '天空の闘技場で、ボスを全員つづけてたおす', check: () => !!(stats.rush && stats.rush.clears >= 1) },
       { id: 'boss_all', emoji: '👑', name: 'ボスマスター', desc: 'ボスをぜんぶたおす', check: () => bossesDefeated.every(Boolean) && Object.keys(LAIRS).every(key => lairsDefeated[key]) },
       { id: 'speed_golem', emoji: '⏱️', name: 'スピードファイター', desc: 'ゴーレムを 2 分以内にたおす', check: () => !!bossRecord('golem') && bossRecord('golem').fight <= 120 },
@@ -18194,7 +18360,7 @@
       ['🔩 材料', def => def.kind === 'material'],
       ['🍖 食べ物', def => def.kind === 'food'],
       ['⚔️ 武器と防具', def => def.kind === 'sword' || def.kind === 'armor' || def.kind === 'wand' || def.kind === 'wings'],
-      ['🧰 道具', def => ['pickaxe', 'hoe', 'bow', 'shield', 'bucket', 'bag', 'igniter', 'bottle', 'seeds', 'book', 'eye', 'pearl', 'tmap', 'compass', 'minecart'].includes(def.kind)],
+      ['🧰 道具', def => ['pickaxe', 'hoe', 'bow', 'shield', 'bucket', 'bag', 'igniter', 'bottle', 'seeds', 'book', 'eye', 'pearl', 'tmap', 'compass', 'minecart', 'rod'].includes(def.kind)],
       ['🧪 ポーション', def => def.kind === 'potion']
     ];
     function renderItemsTab() {
@@ -18685,6 +18851,7 @@
         get sitesFoundNow() { return sitesFound; },
         get spawnPoint() { return spawnPoint; },
         get boss() { return boss; },
+        useFishingRod, updateFishing, get fishing() { return fishing; }, FISH_LOOT, rollFishLoot, reelInFishing,
         minecarts, placeMinecartAt, mountCart, dismountCart, updateMinecarts, updateCartRide, get ridingCart() { return ridingCart; }, RAIL_X, RAIL_Z, RAIL_CURVE, railChanged, cartAtCrosshair, pickUpCart,
         useCompass, updateCompass, compassTargetNow, hasCompass,
         get rushArena() { return rushArena; }, get rushRun() { return rushRun; }, RUSH_ORDER, openRushArena, updateRush, planRushArena, rushInside, useGateway,
